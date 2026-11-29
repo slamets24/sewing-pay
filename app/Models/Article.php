@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ArticleSource;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -94,6 +95,17 @@ class Article extends Model
     public function priceSuggestion(): HasOne
     {
         return $this->hasOne(ArticlePriceSuggestion::class);
+    }
+
+    /** Artikel yang boleh dipakai di WO: bukan artikel sample sementara. */
+    public function scopeForProduction(Builder $query): Builder
+    {
+        return $query->where('source', '!=', ArticleSource::Sample->value);
+    }
+
+    public function isSample(): bool
+    {
+        return $this->source === ArticleSource::Sample;
     }
 
     /** Effective rate for makloon tailors; 0 / empty means "same as the internal rate". */

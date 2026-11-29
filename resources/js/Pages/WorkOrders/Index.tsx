@@ -4,7 +4,7 @@ import { QtyBar } from '@/components/sewing/qty-bar';
 import { PageIntro } from '@/components/sewing/section';
 import { WaReportButton } from '@/components/sewing/work-order/wa-report-button';
 import { WorkOrderCard } from '@/components/sewing/work-order/work-order-card';
-import { workOrdersWaText } from '@/domain/work-order/wa-report';
+import { reportBrands, workOrdersWaText } from '@/domain/work-order/wa-report';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -65,6 +65,8 @@ export default function WorkOrderIndex({ filters, workOrders, packingConfigured 
         { printing_qty: 0, cutting_qty: 0, available_qty: 0, sewing_internal_qty: 0, sewing_makloon_qty: 0, sewing_qty: 0, hold_qty: 0, delivered_qty: 0, qc_qty: 0 },
     );
 
+    const reportTitle = filters.status === 'done' ? 'Laporan WO selesai jahit' : filters.status === 'all' ? 'Laporan WO' : 'Laporan WO berjalan';
+
     return (
         <AppLayout title="Work order">
             <PageIntro
@@ -74,7 +76,8 @@ export default function WorkOrderIndex({ filters, workOrders, packingConfigured 
                             size="lg"
                             label={`Laporan WA (${workOrders.length})`}
                             disabled={workOrders.length === 0}
-                            text={workOrdersWaText(workOrders, filters.status === 'done' ? 'Laporan WO selesai jahit' : filters.status === 'all' ? 'Laporan WO' : 'Laporan WO berjalan')}
+                            text={workOrdersWaText(workOrders, reportTitle)}
+                            brands={reportBrands(workOrders).map((brand) => ({ brand, text: workOrdersWaText(workOrders, reportTitle, brand) }))}
                         />
                         {canManage && packingConfigured && (
                             <Button size="lg" variant="outline" onClick={pullFromPacking} disabled={pulling}>

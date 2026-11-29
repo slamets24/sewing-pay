@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Sewing;
 
 use App\Actions\Sewing\ApplyArticleRateAction;
+use App\Actions\Sewing\CreateSampleArticleAction;
 use App\Actions\Sewing\DeleteArticleSampleAction;
+use App\Actions\Sewing\LinkSampleArticleAction;
 use App\Actions\Sewing\RecordArticleSampleAction;
 use App\Actions\Sewing\SaveArticleAction;
 use App\Actions\Sewing\SyncPackingArticlesAction;
@@ -15,7 +17,10 @@ use App\Models\Article;
 use App\Models\ArticleSewingSample;
 use App\Models\ArticleVariant;
 use App\Models\Tailor;
+use App\Models\TailorAttendance;
+use App\Services\Sewing\OpsewSettings;
 use App\Services\Sewing\PackingArticleClient;
+use App\Services\Sewing\SampleAttendanceRates;
 use App\Support\VariantName;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,8 +32,11 @@ use RuntimeException;
 
 class ArticleController extends Controller
 {
-    public function index(Request $request, PackingArticleClient $packing): Response
+    public function index(Request $request, PackingArticleClient $packing, OpsewSettings $settings, SampleAttendanceRates $sampleRates): Response
     {
+        // Sample yang menunggu absensi dicek lagi (mis. hari sample sudah lewat).
+        $sampleRates->refreshAwaiting();
+
         $articles = Article::query()
             ->with('priceSuggestion')
             ->withCount(['variants', 'variants as barcode_count' => fn ($query) => $query->whereNotNull('barcode_value')])
@@ -72,7 +80,13 @@ class ArticleController extends Controller
                     'type' => $tailor->type->value,
                 ])
                 : [],
-            'benchmarkHourlyRate' => (int) config('sewing.benchmark_hourly_rate'),
+            'benchmarkHourlyRate' => $settings->benchmark()['fallback_hourly_rate'],
+            // Pilihan jam kerja + standar harian untuk form sample (diatur di Pengaturan).
+            'workHours' => $settings->workHours(),
+            // Jam kerja penjahit yang hadir hari ini (dari absensi), untuk mengisi otomatis form sample.
+            'todayAttendanceHours' => $request->user()->hasAbility(Ability::ArticlesSamples)
+                ? TailorAttendance::query()->whereDate('date', today())->where('status', 'present')->pluck('working_hours', 'tailor_id')
+                : [],
             'packingConfigured' => $packing->isConfigured(),
             'lastSyncedAt' => Article::query()->max('synced_at'),
         ]);
@@ -83,6 +97,35 @@ class ArticleController extends Controller
         $record->execute($article, $request->validated(), $request->user());
 
         return Redirect::back()->with('status', "Sample {$article->name} dicatat. Tarif resmi tidak berubah.");
+    }
+
+    /** Artikel sample sementara: sample bisa dicatat sebelum packing merilis nama dan warna resmi. */
+    public function storeSampleArticle(Request $request, CreateSampleArticleAction $create): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'brand_name' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $article = $create->execute($validated);
+
+        return Redirect::back()
+            ->with('status', "Artikel sample {$article->name} dibuat. Catat sample-nya, lalu sambungkan ke artikel resmi setelah rilis dari packing.")
+            ->with('created_article_id', $article->id);
+    }
+
+    /** Pindahkan sample dari artikel sementara ke artikel resmi lalu hapus artikel sementaranya. */
+    public function linkSampleArticle(Request $request, Article $article, LinkSampleArticleAction $link): RedirectResponse
+    {
+        $validated = $request->validate([
+            'target_article_id' => ['required', 'integer', 'exists:articles,id'],
+        ]);
+
+        $target = Article::query()->findOrFail($validated['target_article_id']);
+        $moved = $link->execute($article, $target);
+
+        return Redirect::back()->with('status', "{$moved} sample dari {$article->name} dipindah ke {$target->name}. Saran tarifnya dihitung ulang; tarif resmi tidak berubah.");
     }
 
     public function destroySample(Article $article, ArticleSewingSample $sample, DeleteArticleSampleAction $delete): RedirectResponse

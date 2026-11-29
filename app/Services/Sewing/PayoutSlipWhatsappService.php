@@ -16,12 +16,14 @@ class PayoutSlipWhatsappService
             return null;
         }
 
-        $message = implode("\n", [
-            'Halo '.$slip->tailor->name.', berikut slip gaji jahit:',
-            'Pencairan: '.$slip->payout->code.' (s.d. '.$slip->payout->cutoff_date->format('d/m/Y').')',
-            'Total jahit: '.$slip->qty.' pcs',
-            'Total diterima: Rp '.number_format($slip->net_amount, 0, ',', '.'),
-            'Link slip: '.$this->publicUrl($slip),
+        // Isi pesan dari template di Pengaturan › Pesan WA slip gaji.
+        $message = app(OpsewSettings::class)->renderSlipMessage([
+            'nama' => $slip->tailor->name,
+            'kode' => $slip->payout->code,
+            'tanggal' => $slip->payout->cutoff_date->format('d/m/Y'),
+            'qty' => $slip->qty,
+            'total' => number_format($slip->net_amount, 0, ',', '.'),
+            'link' => $this->publicUrl($slip),
         ]);
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($message);

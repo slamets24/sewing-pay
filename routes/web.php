@@ -20,6 +20,7 @@ use App\Http\Controllers\Sewing\QuickDeskController;
 use App\Http\Controllers\Sewing\RevisionController;
 use App\Http\Controllers\Sewing\RevisionPartController;
 use App\Http\Controllers\Sewing\RoleController;
+use App\Http\Controllers\Sewing\SettingsController;
 use App\Http\Controllers\Sewing\TailorAttendanceController;
 use App\Http\Controllers\Sewing\TailorController;
 use App\Http\Controllers\Sewing\VendorJobController;
@@ -111,7 +112,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/absensi/tarik-hr', [TailorAttendanceController::class, 'pullFromHr'])->name('attendances.pull-hr')->middleware('can:'.Ability::AttendancesManage->value);
     Route::post('/absensi/hari-target', [TailorAttendanceController::class, 'saveTargetDay'])->name('attendances.target-day.save')->middleware('can:'.Ability::AttendancesManage->value);
     Route::delete('/absensi/hari-target', [TailorAttendanceController::class, 'removeTargetDay'])->name('attendances.target-day.remove')->middleware('can:'.Ability::AttendancesManage->value);
-    Route::put('/absensi/aturan-uang-makan', [TailorAttendanceController::class, 'updateMealSettings'])->name('attendances.meal-settings')->middleware('can:'.Ability::PayoutsManage->value);
     Route::delete('/absensi/{attendance}', [TailorAttendanceController::class, 'destroy'])->name('attendances.destroy')->middleware('can:'.Ability::AttendancesManage->value);
 
     Route::get('/rekap-produksi', [ProductionReportController::class, 'index'])->name('production-reports.index')->middleware('can:'.Ability::ProductionReportsView->value);
@@ -126,6 +126,8 @@ Route::middleware('auth')->group(function () {
 
     Route::delete('/wo/{workOrder}/hapus-total', [WorkOrderController::class, 'purge'])->name('work-orders.purge')->middleware('can:'.Ability::WorkOrdersPurge->value);
     Route::patch('/artikel/{article}', [ArticleController::class, 'update'])->name('articles.update')->middleware('can:'.Ability::ArticlesUpdate->value);
+    Route::post('/artikel/sample-sementara', [ArticleController::class, 'storeSampleArticle'])->name('articles.sample-articles.store')->middleware('can:'.Ability::ArticlesSamples->value);
+    Route::post('/artikel/{article}/sambungkan', [ArticleController::class, 'linkSampleArticle'])->name('articles.sample-articles.link')->middleware('can:'.Ability::ArticlesSamples->value);
     Route::post('/artikel/{article}/sample', [ArticleController::class, 'storeSample'])->name('articles.samples.store')->middleware('can:'.Ability::ArticlesSamples->value);
     Route::delete('/artikel/{article}/sample/{sample}', [ArticleController::class, 'destroySample'])->name('articles.samples.destroy')->middleware('can:'.Ability::ArticlesSamples->value);
     Route::post('/artikel/tarik-packingv2', [ArticleController::class, 'sync'])->name('articles.sync')->middleware('can:'.Ability::ArticlesSync->value);
@@ -165,8 +167,17 @@ Route::middleware('auth')->group(function () {
     // Master role & ability — khusus Owner (roles.manage tidak bisa diberikan ke role lain).
     Route::get('/role', [RoleController::class, 'index'])->name('roles.index')->middleware('can:'.Ability::RolesManage->value);
     Route::post('/role', [RoleController::class, 'store'])->name('roles.store')->middleware('can:'.Ability::RolesManage->value);
+    Route::put('/role/akses', [RoleController::class, 'updateMatrix'])->name('roles.matrix')->middleware('can:'.Ability::RolesManage->value);
     Route::patch('/role/{role}', [RoleController::class, 'update'])->name('roles.update')->middleware('can:'.Ability::RolesManage->value);
     Route::delete('/role/{role}', [RoleController::class, 'destroy'])->name('roles.destroy')->middleware('can:'.Ability::RolesManage->value);
+
+    // Pengaturan: aturan yang sering berubah, diatur admin tanpa ubah kode.
+    Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index')->middleware('can:'.Ability::SettingsManage->value);
+    Route::put('/pengaturan/uang-makan', [SettingsController::class, 'updateMeal'])->name('settings.meal')->middleware('can:'.Ability::SettingsManage->value);
+    Route::put('/pengaturan/jam-kerja', [SettingsController::class, 'updateWorkHours'])->name('settings.work-hours')->middleware('can:'.Ability::SettingsManage->value);
+    Route::put('/pengaturan/patokan-tarif', [SettingsController::class, 'updateBenchmark'])->name('settings.benchmark')->middleware('can:'.Ability::SettingsManage->value);
+    Route::post('/pengaturan/patokan-tarif/hitung-ulang', [SettingsController::class, 'recalculateBenchmarks'])->name('settings.benchmark.recalculate')->middleware('can:'.Ability::SettingsManage->value);
+    Route::put('/pengaturan/pesan-slip', [SettingsController::class, 'updateSlipMessage'])->name('settings.slip-message')->middleware('can:'.Ability::SettingsManage->value);
 });
 
 require __DIR__.'/auth.php';

@@ -56,7 +56,6 @@ final class ActivityCatalog
         'attendances.batch' => 'Tandai semua hadir',
         'attendances.destroy' => 'Hapus absensi',
         'attendances.pull-hr' => 'Tarik absensi dari HR',
-        'attendances.meal-settings' => 'Ubah aturan uang makan',
         'attendances.target-day.save' => 'Atur hari target',
         'attendances.target-day.remove' => 'Hapus hari target',
 
@@ -81,6 +80,8 @@ final class ActivityCatalog
         'articles.provision-packing' => 'Minta barcode ke packing',
         'articles.samples.store' => 'Catat sample waktu',
         'articles.samples.destroy' => 'Hapus sample waktu',
+        'articles.sample-articles.store' => 'Buat artikel sample sementara',
+        'articles.sample-articles.link' => 'Sambungkan artikel sample ke artikel resmi',
         'revision-parts.store' => 'Tambah bagian revisi',
         'revision-parts.update' => 'Ubah bagian revisi',
 
@@ -90,6 +91,12 @@ final class ActivityCatalog
         'roles.store' => 'Tambah role',
         'roles.update' => 'Ubah role & ability',
         'roles.destroy' => 'Hapus role',
+        'roles.matrix' => 'Ubah matriks akses role',
+        'settings.meal' => 'Ubah aturan uang makan',
+        'settings.work-hours' => 'Ubah jam kerja & standar harian',
+        'settings.benchmark' => 'Ubah aturan patokan tarif sample',
+        'settings.benchmark.recalculate' => 'Hitung ulang saran tarif sample',
+        'settings.slip-message' => 'Ubah template pesan WA slip gaji',
         'activity-logs.purge' => 'Hapus riwayat aktivitas lama',
     ];
 

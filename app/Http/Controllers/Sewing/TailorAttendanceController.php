@@ -10,6 +10,7 @@ use App\Models\Tailor;
 use App\Models\TailorAttendance;
 use App\Models\TargetDay;
 use App\Services\Sewing\MealAllowancePolicy;
+use App\Services\Sewing\OpsewSettings;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,10 @@ use Inertia\Response;
 
 class TailorAttendanceController extends Controller
 {
-    public function __construct(private readonly MealAllowancePolicy $mealPolicy) {}
+    public function __construct(
+        private readonly MealAllowancePolicy $mealPolicy,
+        private readonly OpsewSettings $settings,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -51,7 +55,7 @@ class TailorAttendanceController extends Controller
                 'date' => $date,
                 'clock_in' => $attendance?->clock_in ? substr($attendance->clock_in, 0, 5) : null,
                 'clock_out' => $attendance?->clock_out ? substr($attendance->clock_out, 0, 5) : null,
-                'working_hours' => $attendance?->working_hours ?? 9,
+                'working_hours' => $attendance?->working_hours ?? $this->settings->defaultWorkingHours(),
                 'meal_allowance' => $attendance?->meal_allowance
                     ?? $this->mealPolicy->amountFor($tailor, $date, 'present', $targetDay?->startClock(), $targetDay?->endClock(), $targetDay),
                 'meal_rule' => [
@@ -88,13 +92,10 @@ class TailorAttendanceController extends Controller
                 'end' => $targetDay->endClock(),
                 'note' => $targetDay->note,
             ] : null,
-            'canManageMealSettings' => (bool) $request->user()?->can(Ability::PayoutsManage->value),
-            'standardBenchmarkRates' => config('sewing.benchmark_standard_rates', [
-                9 => 241_400,
-                10 => 265_000,
-                11 => 295_000,
-                12 => 321_800,
-            ]),
+            // Aturan uang makan & jam kerja diubah dari menu Pengaturan (ability settings.manage).
+            'canManageSettings' => (bool) $request->user()?->can(Ability::SettingsManage->value),
+            'workingHourOptions' => $this->settings->workHourValues(),
+            'defaultWorkingHours' => $this->settings->defaultWorkingHours(),
         ]);
     }
 
@@ -105,7 +106,7 @@ class TailorAttendanceController extends Controller
             'date' => ['required', 'date'],
             'clock_in' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
             'clock_out' => ['nullable', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
-            'working_hours' => ['required', 'integer', 'in:9,10,11,12'],
+            'working_hours' => ['required', 'integer', Rule::in($this->settings->workHourValues())],
             'meal_allowance' => ['nullable', 'integer', 'min:0'],
             'status' => ['required', 'string', 'in:present,permission,sick,alpha,off'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -114,7 +115,18 @@ class TailorAttendanceController extends Controller
         ]);
 
         $date = Carbon::parse($validated['date'])->toDateString();
-        $workingHours = (int) $validated['working_hours'];
+        // Jam masuk & pulang diisi: jam kerja aktual dihitung dari situ (dipakai harga sample).
+        $workingHours = filled($validated['clock_in'] ?? null) && filled($validated['clock_out'] ?? null)
+            ? TailorAttendance::determineWorkingHours($validated['clock_in'], $validated['clock_out'])
+            : (int) $validated['working_hours'];
+        $targetDay = $this->mealPolicy->targetDayOn($date);
+
+        // Hari target: potongan uang makan dihitung dari jam masuk/pulang, jadi keduanya wajib diisi.
+        if ($targetDay && $validated['status'] === 'present' && (blank($validated['clock_in'] ?? null) || blank($validated['clock_out'] ?? null))) {
+            throw ValidationException::withMessages([
+                'clock_in' => "Hari target {$targetDay->startClock()}–{$targetDay->endClock()}: isi jam masuk dan jam pulang dulu.",
+            ]);
+        }
 
         if ($validated['status'] !== 'present') {
             $mealAllowance = 0;
@@ -127,7 +139,7 @@ class TailorAttendanceController extends Controller
                 'present',
                 ($validated['clock_in'] ?? null) ?: null,
                 ($validated['clock_out'] ?? null) ?: null,
-                $this->mealPolicy->targetDayOn($date),
+                $targetDay,
             );
         }
 
@@ -181,14 +193,15 @@ class TailorAttendanceController extends Controller
     {
         $validated = $request->validate([
             'date' => ['required', 'date'],
-            'working_hours' => ['nullable', 'integer', 'in:9,10,11,12'],
+            'working_hours' => ['nullable', 'integer', Rule::in($this->settings->workHourValues())],
         ]);
 
         $date = Carbon::parse($validated['date'])->toDateString();
-        $hours = $validated['working_hours'] ?? 9;
+        $hours = (int) ($validated['working_hours'] ?? $this->settings->defaultWorkingHours());
         $targetDay = $this->mealPolicy->targetDayOn($date);
         $clockIn = $targetDay?->startClock() ?? '08:00';
-        $clockOut = $targetDay?->endClock() ?? ($hours === 9 ? '17:00' : ($hours === 10 ? '18:00' : ($hours === 11 ? '19:00' : '20:00')));
+        // Jam pulang bawaan = jam masuk 08:00 + jam kerja (9 jam -> 17:00).
+        $clockOut = $targetDay?->endClock() ?? Carbon::parse('08:00')->addHours($hours)->format('H:i');
 
         $tailors = Tailor::query()->where('is_active', true)->where('type', 'internal')->get();
 
@@ -240,47 +253,6 @@ class TailorAttendanceController extends Controller
         ]);
 
         return back()->with('status', "Absensi HR ditarik: {$result['created']} baru, {$result['updated']} diperbarui".($notes !== [] ? ' · '.implode(' · ', $notes) : '').'.');
-    }
-
-    /**
-     * Simpan aturan uang makan (per masa kerja + potongan hari target), lalu hitung ulang absensi yang belum dibayar.
-     */
-    public function updateMealSettings(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'tiers' => ['required', 'array', 'min:1', 'max:10'],
-            'tiers.*.min_years' => ['required', 'numeric', 'min:0', 'max:50', 'distinct'],
-            'tiers.*.amount' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'tiers.*.target_deduction' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'target_start' => ['required', 'date_format:H:i'],
-            'target_end' => ['required', 'date_format:H:i', 'after:target_start'],
-        ], [
-            'tiers.*.min_years.distinct' => 'Batas masa kerja tidak boleh sama.',
-            'target_end.after' => 'Jam selesai hari target harus setelah jam mulai.',
-        ]);
-
-        $tiers = collect($validated['tiers'])
-            ->map(fn (array $tier): array => [
-                'min_years' => (float) $tier['min_years'],
-                'amount' => (int) $tier['amount'],
-                'target_deduction' => min((int) $tier['target_deduction'], (int) $tier['amount']),
-            ])
-            ->sortBy('min_years')
-            ->values();
-
-        if ($tiers->first()['min_years'] > 0) {
-            throw ValidationException::withMessages(['tiers' => 'Tingkat pertama harus mulai dari 0 tahun.']);
-        }
-
-        $this->mealPolicy->save([
-            'tiers' => $tiers->all(),
-            'target_start' => $validated['target_start'],
-            'target_end' => $validated['target_end'],
-        ], $request->user()->id);
-
-        $result = $this->mealPolicy->recalculateUnpaid();
-
-        return back()->with('status', $this->recalculatedMessage('Aturan uang makan disimpan', $result));
     }
 
     /**

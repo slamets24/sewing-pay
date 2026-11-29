@@ -8,16 +8,21 @@ use App\Models\Tailor;
 use App\Models\TailorAttendance;
 use App\Models\User;
 use App\Services\Sewing\ArticlePriceBenchmark;
+use App\Services\Sewing\OpsewSettings;
+use App\Services\Sewing\SampleAttendanceRates;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 /** Stores one timed sample piece and refreshes the article's price benchmark. Does not change the official sewing rate. */
 class RecordArticleSampleAction
 {
-    public function __construct(private ArticlePriceBenchmark $benchmark) {}
+    public function __construct(
+        private ArticlePriceBenchmark $benchmark,
+        private OpsewSettings $settings,
+    ) {}
 
     /**
-     * @param  array{tailor_id: int, color: string, started_at?: string|null, finished_at?: string|null, duration_minutes?: float|int|null, working_hours?: int|null}  $data
+     * @param  array{tailor_id: int, color?: string|null, sample_date?: string|null, started_at?: string|null, finished_at?: string|null, duration_minutes?: float|int|null, working_hours?: int|null}  $data
      */
     public function execute(Article $article, array $data, ?User $actor = null): ArticleSewingSample
     {
@@ -47,30 +52,60 @@ class RecordArticleSampleAction
             throw ValidationException::withMessages([$errorKey => 'Satu pcs dicatat paling lama 24 jam.']);
         }
 
-        // Determine working hours & meal allowance
-        $workingHours = ! empty($data['working_hours']) ? (int) $data['working_hours'] : null;
+        // Jam kerja dipilih manual = harga langsung pasti (cara lama).
+        // Tidak dipilih = ikut jam kerja aktual di absensi tanggal sample, harga dihitung setelah jam pulang tercatat.
+        $manualHours = ! empty($data['working_hours']) ? (int) $data['working_hours'] : null;
+        $fromAttendance = $manualHours === null && ! empty($data['duration_minutes']);
+        $workedOn = Carbon::parse($data['sample_date'] ?? $started)->startOfDay();
 
-        if ($workingHours === null) {
-            // Check today's attendance for this tailor
-            $todayAttendance = $tailor->attendances()->whereDate('date', today())->first();
-            $workingHours = $todayAttendance?->working_hours ?? (int) config('sewing.default_working_hours', 9);
+        if ($fromAttendance && ! $workedOn->isToday()) {
+            $finished = $workedOn->copy()->setTimeFrom(now());
+            $started = (clone $finished)->subSeconds($seconds);
         }
 
-        $benchmarkStandard = TailorAttendance::standardBenchmarkRate($workingHours);
+        $workingHours = $manualHours
+            ?? ($fromAttendance ? null : $tailor->attendances()->whereDate('date', today())->value('working_hours'))
+            ?? $this->settings->defaultWorkingHours();
 
         $sample = $article->sewingSamples()->create([
             'tailor_id' => $tailor->id,
+            'worked_on' => $workedOn->toDateString(),
             'working_hours' => $workingHours,
-            'meal_allowance' => $benchmarkStandard,
-            'color' => preg_replace('/\s+/u', ' ', trim($data['color'])) ?? '',
+            'meal_allowance' => TailorAttendance::standardBenchmarkRate($workingHours),
+            'hours_from_attendance' => $fromAttendance,
+            'awaiting_attendance' => $fromAttendance,
+            'color' => $this->label($article, $data['color'] ?? null),
             'started_at' => $started,
             'finished_at' => $finished,
             'duration_seconds' => $seconds,
             'created_by' => $actor?->id,
         ]);
 
+        if ($fromAttendance) {
+            app(SampleAttendanceRates::class)->apply($sample);
+        }
+
         $this->benchmark->sync($article);
 
         return $sample;
+    }
+
+    /** Warna kalau diisi; kosong = "Sample N" supaya tiap pcs tetap terpisah di hitungan patokan. */
+    private function label(Article $article, ?string $color): string
+    {
+        $color = trim((string) preg_replace('/\s+/u', ' ', (string) $color));
+
+        if ($color !== '') {
+            return $color;
+        }
+
+        $used = $article->sewingSamples()->pluck('color')->map(fn ($value) => mb_strtolower((string) $value))->all();
+        $number = count($used) + 1;
+
+        while (in_array(mb_strtolower("Sample {$number}"), $used, true)) {
+            $number++;
+        }
+
+        return "Sample {$number}";
     }
 }

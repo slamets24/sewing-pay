@@ -38,7 +38,7 @@ export type CatalogArticle = {
     /** Proses di vendor setelah cutting (Bordir, Prisket, ...), urut pengerjaan. */
     processes?: string[];
     sewing_rate: number;
-    source: 'manual' | 'packingv2';
+    source: 'manual' | 'packingv2' | 'sample';
 };
 
 export type ArticleAliasRecord = { alias: string; article_id: number };
@@ -53,8 +53,8 @@ export type WorkOrderSummary = {
     is_opening_stock: boolean;
     from_packing?: boolean;
     is_overdue: boolean;
-    /** Per nama artikel: rencana, di gudang, dan di penjahit. Untuk laporan WA. */
-    article_lines?: { name: string; processes?: string[]; qty: number; warehouse_qty: number; sewing_qty: number }[];
+    /** Per nama artikel (dengan brand-nya): rencana, di gudang, dan di penjahit. Untuk laporan WA. */
+    article_lines?: { name: string; brand?: string | null; processes?: string[]; qty: number; warehouse_qty: number; sewing_qty: number }[];
     is_done: boolean;
     notes: string | null;
     items_count: number;
@@ -351,7 +351,7 @@ export type PayoutSlipRecord = {
 };
 
 export type PriceBenchmarkRow = {
-    role?: 'tercepat' | 'sedang' | 'terlambat';
+    role?: 'tercepat' | 'sedang' | 'terlambat' | 'sampel' | 'tengah';
     color: string;
     minutes_label: string;
     price: number;
@@ -368,8 +368,15 @@ export type PriceBenchmarkSample = {
     started_at: string;
     finished_at: string;
     minutes_label: string;
+    /** Sample per hari: jumlah pcs selesai (harga = standar harian ÷ pcs). Kosong untuk sample lama per menit. */
+    pieces?: number | null;
+    /** Jadwal kerja penjahit belum selesai: harga belum pasti dan belum masuk hitungan. */
+    awaiting?: boolean;
     price: number;
 };
+
+/** Pilihan jam kerja + standar harian (menu Pengaturan). */
+export type WorkHoursSetting = { options: Array<{ hours: number; daily_rate: number }>; default_hours: number };
 
 /** Snapshot of the sample-based rate. Official sewing_rate stays separate until someone adopts it. */
 export type PriceBenchmark = {
@@ -377,6 +384,12 @@ export type PriceBenchmark = {
     ready: boolean;
     color_count: number;
     needed: number;
+    /** Aturan hitung dari menu Pengaturan saat patokan dihitung (snapshot lama mungkin belum punya). */
+    method?: 'three_points' | 'average' | 'median';
+    method_label?: string;
+    rounding?: number;
+    adjustment_percent?: number;
+    adjusted_average?: number | null;
     raw_average: number | null;
     suggested_rate: number | null;
     points: PriceBenchmarkRow[];
@@ -387,7 +400,7 @@ export type PriceBenchmark = {
 
 export type ArticleRecord = {
     id: number;
-    source: 'manual' | 'packingv2';
+    source: 'manual' | 'packingv2' | 'sample';
     source_label: string;
     name: string;
     display_name: string;

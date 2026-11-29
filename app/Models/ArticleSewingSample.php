@@ -11,12 +11,16 @@ class ArticleSewingSample extends Model
     protected $fillable = [
         'article_id',
         'tailor_id',
+        'worked_on',
         'working_hours',
         'meal_allowance',
+        'hours_from_attendance',
+        'awaiting_attendance',
         'color',
         'started_at',
         'finished_at',
         'duration_seconds',
+        'pieces',
         'created_by',
     ];
 
@@ -28,6 +32,10 @@ class ArticleSewingSample extends Model
             'duration_seconds' => 'integer',
             'working_hours' => 'integer',
             'meal_allowance' => 'integer',
+            'pieces' => 'integer',
+            'worked_on' => 'date',
+            'hours_from_attendance' => 'boolean',
+            'awaiting_attendance' => 'boolean',
         ];
     }
 

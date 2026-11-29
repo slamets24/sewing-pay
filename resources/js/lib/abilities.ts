@@ -33,6 +33,7 @@ export type Ability =
     | 'revision-parts.manage'
     | 'users.manage'
     | 'roles.manage'
+    | 'settings.manage'
     | 'activity-logs.view'
     | 'activity-logs.purge';
 

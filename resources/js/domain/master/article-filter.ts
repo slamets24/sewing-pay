@@ -1,7 +1,7 @@
 import type { ArticleRecord } from '@/types/sewing';
 import { TextSearch } from './text-search';
 
-export type ArticleFilterKey = 'all' | 'no_rate' | 'packingv2' | 'manual' | 'inactive';
+export type ArticleFilterKey = 'all' | 'no_rate' | 'packingv2' | 'manual' | 'sample' | 'inactive';
 
 type FilterDefinition = {
     key: ArticleFilterKey;
@@ -14,6 +14,7 @@ const FILTERS: FilterDefinition[] = [
     { key: 'no_rate', label: 'Tarif belum diisi', test: (article) => ArticleFilter.needsRate(article) },
     { key: 'packingv2', label: 'packingv2', test: (article) => article.source === 'packingv2' },
     { key: 'manual', label: 'Manual', test: (article) => article.source === 'manual' },
+    { key: 'sample', label: 'Sample sementara', test: (article) => article.source === 'sample' },
     { key: 'inactive', label: 'Nonaktif', test: (article) => !article.is_active },
 ];
 
@@ -54,7 +55,8 @@ export class ArticleFilter {
 
     /** Active articles still at Rp 0 cannot be paid correctly, so the owner should fill them first. */
     static needsRate(article: ArticleRecord): boolean {
-        return article.is_active && article.sewing_rate <= 0;
+        // Artikel sample sementara tidak dipakai di WO, jadi tidak perlu tarif.
+        return article.is_active && article.source !== 'sample' && article.sewing_rate <= 0;
     }
 
     private static definition(key: ArticleFilterKey): FilterDefinition {

@@ -13,6 +13,7 @@ use App\Models\Revision;
 use App\Models\SewingDelivery;
 use App\Models\TailorAttendance;
 use App\Services\Sewing\HrAzzahraClient;
+use App\Services\Sewing\MealAllowancePolicy;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -238,14 +239,17 @@ class GeneratePayoutAction
             ]);
         }
 
+        $targetDays = app(MealAllowancePolicy::class)->targetDaysFor($attendances->map(fn (TailorAttendance $attendance) => $attendance->date));
+
         foreach ($attendances as $attendance) {
             $dateLabel = $attendance->date->translatedFormat('d M Y');
-            $hoursLabel = $attendance->working_hours ? " ({$attendance->working_hours}j)" : '';
+            // Hitungan uang makan ikut tertulis di slip, mis. "30.000 − (30.000 ÷ 12 jam × 2 jam) = 25.000".
+            $calculation = app(MealAllowancePolicy::class)->breakdown($attendance, $targetDays->get($attendance->date->toDateString()))['calculation'];
 
             $slip->lines()->create([
                 'type' => PayoutLineType::MealAllowance,
                 'tailor_attendance_id' => $attendance->id,
-                'description' => "Uang makan kehadiran {$dateLabel}{$hoursLabel}",
+                'description' => "Uang makan {$dateLabel}: {$calculation}",
                 'color' => null,
                 'size' => null,
                 'qty' => 1,

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\Ability;
 use App\Models\User;
+use App\Services\Sewing\OpsewSettings;
 use App\Support\Activity\ActivityRecorder;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -23,6 +24,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ActivityRecorder::class);
+        // Pengaturan dibaca sekali per request (scoped), lalu dipakai ulang di semua kelas.
+        $this->app->scoped(OpsewSettings::class);
     }
 
     /**

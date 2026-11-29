@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulasi Patokan Sample – Opsi A</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --muted:#667085; --pri:#1f6feb; --ok:#0f7b4b; --warn:#b54708; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:#1d2939; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  p.lead { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wrap { overflow-x: auto; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid; white-space: nowrap; }
+  .tag.cut { color: var(--warn); border-color: #fedf89; background: #fffaeb; }
+  .tag.ok { color: var(--ok); border-color: #abefc6; background: #ecfdf3; }
+  .tag.pick { color: var(--pri); border-color: #b2ccff; background: #eff4ff; }
+  .tag.out { color: var(--muted); border-color: var(--line); }
+  button { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.del { border: none; color: #d92d20; background: none; padding: 4px; }
+  .result { font-size: 30px; font-weight: 700; color: var(--pri); }
+  .steps li { margin-bottom: 4px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  td input, td select { min-width: 80px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Simulasi patokan tarif sample: Opsi A</h1>
+  <p class="lead">Harga sample satu warna = (standar harian ÷ jam kerja aktual) × lama menjahit sample. Patokan = rata-rata semua warna. Ubah angka di bawah, hasilnya langsung dihitung ulang.</p>
+
+  <section class="card">
+    <h2>1. Standar harian &amp; aturan hari ini</h2>
+    <div class="grid">
+      <div><label>Standar 9 jam</label><input type="number" id="r9" value="241400"></div>
+      <div><label>Standar 10 jam</label><input type="number" id="r10" value="265000"></div>
+      <div><label>Standar 11 jam</label><input type="number" id="r11" value="295000"></div>
+      <div><label>Standar 12 jam</label><input type="number" id="r12" value="321800"></div>
+      <div><label>Jadwal hari ini (jam wajib)</label><select id="target"><option value="0">Bukan hari target</option><option value="9">9 jam</option><option value="10">10 jam</option><option value="11">11 jam</option><option value="12" selected>12 jam</option></select></div>
+      <div><label>Uang makan (contoh)</label><input type="number" id="meal" value="30000"></div>
+      <div><label>Potongan kalau kurang dari jadwal</label><input type="number" id="cut" value="10000"></div>
+      <div><label>Cara hitung</label><select id="method"><option value="average">Rata-rata semua warna</option><option value="three_points">Rata-rata tercepat, sedang, terlambat</option><option value="median">Nilai tengah</option></select></div>
+      <div><label>Pembulatan</label><select id="rounding"><option value="0">Tidak dibulatkan</option><option value="100">Rp100</option><option value="500">Rp500</option><option value="1000" selected>Rp1.000</option></select></div>
+      <div><label>Penyesuaian (%)</label><input type="number" id="adjust" value="0" step="0.5"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Sample per warna</h2>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Warna</th><th>Penjahit</th><th>Jam kerja aktual</th><th class="num">Lama jahit (menit)</th><th class="num">Per jam</th><th class="num">Harga sample</th><th>Uang makan</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p><button id="add">+ Tambah warna</button></p>
+  </section>
+
+  <section class="card">
+    <h2>3. Hasil</h2>
+    <div class="result" id="result">–</div>
+    <ol class="steps" id="steps"></ol>
+    <p class="muted">Harga sample tiap warna baru pasti setelah jam pulang penjahitnya tercatat, karena tarif per jam ikut jam kerja aktual (9/10/11/12 jam). Saran tarif tidak mengubah tarif resmi.</p>
+  </section>
+</main>
+
+<script>
+const idr = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
+const $ = (id) => document.getElementById(id);
+let rows = [
+  { color: 'Hitam', tailor: 'Bu Siti', hours: 12, minutes: 90 },
+  { color: 'Navy',  tailor: 'Bu Rini', hours: 9,  minutes: 120 },
+  { color: 'Merah', tailor: 'Bu Wati', hours: 12, minutes: 60 },
+];
+
+function rate(h) { return Number($('r' + h).value) || 0; }
+
+function renderRows() {
+  $('rows').innerHTML = rows.map((r, i) => `
+    <tr>
+      <td><input data-i="${i}" data-k="color" value="${r.color}"></td>
+      <td><input data-i="${i}" data-k="tailor" value="${r.tailor}"></td>
+      <td><select data-i="${i}" data-k="hours">${[9,10,11,12].map(h => `<option value="${h}" ${h==r.hours?'selected':''}>${h} jam</option>`).join('')}</select></td>
+      <td class="num"><input type="number" min="1" data-i="${i}" data-k="minutes" value="${r.minutes}" style="text-align:right"></td>
+      <td class="num" id="ph${i}"></td>
+      <td class="num" id="pr${i}"></td>
+      <td id="ml${i}"></td>
+      <td><button class="del" data-del="${i}" title="Hapus">✕</button></td>
+    </tr>`).join('');
+  calc();
+}
+
+function calc() {
+  const target = Number($('target').value);
+  const meal = Number($('meal').value) || 0, cut = Number($('cut').value) || 0;
+  const items = rows.map((r, i) => {
+    const perHour = rate(r.hours) / r.hours;
+    const price = Math.round(perHour * (Number(r.minutes) || 0) / 60);
+    const short = target > 0 && r.hours < target;
+    $('ph' + i).textContent = idr(perHour);
+    $('pr' + i).textContent = idr(price);
+    $('ml' + i).innerHTML = short ? `<span class="tag cut">${idr(Math.max(0, meal - cut))} (dipotong)</span>` : `<span class="tag ok">${idr(meal)}</span>`;
+    return { ...r, perHour, price, i };
+  }).filter(r => r.minutes > 0);
+
+  const steps = [];
+  items.forEach(r => steps.push(`${r.color} (${r.tailor}, ${r.hours} jam): ${idr(rate(r.hours))} ÷ ${r.hours} = ${idr(r.perHour)}/jam × ${(r.minutes/60).toLocaleString('id-ID',{maximumFractionDigits:2})} jam = <b>${idr(r.price)}</b>`));
+
+  if (items.length === 0) { $('result').textContent = '–'; $('steps').innerHTML = ''; return; }
+
+  const sorted = [...items].sort((a, b) => a.minutes - b.minutes);
+  const method = $('method').value;
+  let picked = sorted, label = 'semua warna';
+  if (method === 'three_points' && sorted.length >= 3) {
+    const mid = sorted[Math.floor((sorted.length - 1) / 2)];
+    picked = [sorted[0], mid, sorted[sorted.length - 1]];
+    label = `tercepat (${sorted[0].color}), sedang (${mid.color}), terlambat (${sorted[sorted.length-1].color})`;
+  } else if (method === 'median') {
+    const n = sorted.length;
+    picked = n % 2 ? [sorted[(n-1)/2]] : [sorted[n/2-1], sorted[n/2]];
+    label = 'nilai tengah (' + picked.map(p => p.color).join(' & ') + ')';
+  }
+  const sum = picked.reduce((s, p) => s + p.price, 0);
+  const avg = Math.round(sum / picked.length);
+  const adj = Math.round(avg * (1 + (Number($('adjust').value) || 0) / 100));
+  const step = Number($('rounding').value);
+  const final = step > 0 ? Math.round(adj / step) * step : adj;
+
+  steps.push(`Dipakai: ${label}. (${picked.map(p => idr(p.price)).join(' + ')}) ÷ ${picked.length} = <b>${idr(avg)}</b>`);
+  if (adj !== avg) steps.push(`Penyesuaian ${$('adjust').value}% → ${idr(adj)}`);
+  steps.push(step > 0 ? `Dibulatkan ke ${idr(step)} terdekat → <b>${idr(final)}</b>` : `Tanpa pembulatan → <b>${idr(final)}</b>`);
+  $('steps').innerHTML = steps.map(s => `<li>${s}</li>`).join('');
+  $('result').textContent = 'Saran tarif ' + idr(final);
+}
+
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.i !== undefined) {
+    const r = rows[t.dataset.i];
+    r[t.dataset.k] = t.dataset.k === 'hours' || t.dataset.k === 'minutes' ? Number(t.value) : t.value;
+  }
+  calc();
+});
+document.addEventListener('click', (e) => {
+  if (e.target.dataset.del !== undefined) { rows.splice(Number(e.target.dataset.del), 1); renderRows(); }
+});
+$('add').onclick = () => { rows.push({ color: 'Warna ' + (rows.length + 1), tailor: '', hours: 12, minutes: 60 }); renderRows(); };
+renderRows();
+</script>
+</body>
+</html>

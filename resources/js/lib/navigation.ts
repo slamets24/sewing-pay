@@ -10,6 +10,7 @@ import {
     PackageCheck,
     Receipt,
     Scissors,
+    Settings2,
     Shirt,
     Truck,
     UserCog,
@@ -78,6 +79,7 @@ const MASTER_ITEMS: NavItem[] = [
     item('Bagian Revisi', 'revision-parts.index', Scissors, 'revision-parts.manage', 'revision-parts.*'),
     item('Pengguna Sistem', 'users.index', UserCog, 'users.manage', 'users.*'),
     item('Role & Akses', 'roles.index', KeyRound, 'roles.manage', 'roles.*'),
+    item('Pengaturan', 'settings.index', Settings2, 'settings.manage', 'settings.*'),
     item('Riwayat Aktivitas', 'activity-logs.index', History, 'activity-logs.view', 'activity-logs.*'),
 ];
 

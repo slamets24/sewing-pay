@@ -34,7 +34,7 @@ class SaveArticleAction
             $changes['makloon_sewing_rate'] = null;
         }
 
-        if ($article->source === ArticleSource::Manual) {
+        if (in_array($article->source, [ArticleSource::Manual, ArticleSource::Sample], true)) {
             $changes += collect($data)->only(['name', 'brand_name', 'category_name'])->all();
         } elseif (isset($data['name']) && $data['name'] !== $article->name) {
             throw ValidationException::withMessages([

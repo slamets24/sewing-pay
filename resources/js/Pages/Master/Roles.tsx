@@ -7,6 +7,8 @@ import { ChoiceButtons } from '@/components/sewing/master/choice-buttons';
 import { FormSheet } from '@/components/sewing/master/form-sheet';
 import { PageIntro, Section } from '@/components/sewing/section';
 import { ToneBadge } from '@/components/sewing/tone-badge';
+import { RoleMatrix } from '@/components/sewing/master/role-matrix';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,7 +26,7 @@ import { SheetState } from '@/domain/master/sheet-state';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck, KeyRound, Lock, Pencil, Plus, ShieldAlert, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { CircleCheck, Grid3x3, KeyRound, Lock, Pencil, Plus, ShieldAlert, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 type RolesProps = {
@@ -65,17 +67,33 @@ export default function Roles({ roles, abilityGroups, audit }: RolesProps) {
                     </Alert>
                 )}
 
-                <Section title="Daftar role" icon={KeyRound} description={`${roles.length} role · ${assignableCount} ability bisa diatur`}>
-                    {roles.length === 0 ? (
-                        <EmptyState className="text-base">Belum ada role.</EmptyState>
-                    ) : (
-                        <ul className="grid gap-3 md:grid-cols-2">
-                            {roles.map((role) => (
-                                <RoleCard key={role.id} role={role} selection={selection} total={assignableCount} onEdit={() => openFor(role)} />
-                            ))}
-                        </ul>
-                    )}
-                </Section>
+                <Tabs defaultValue="list" className="gap-3">
+                    <TabsList>
+                        <TabsTrigger value="list">Daftar role</TabsTrigger>
+                        <TabsTrigger value="matrix">
+                            <Grid3x3 className="size-4" />
+                            Matriks akses
+                        </TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="list">
+                        <Section title="Daftar role" icon={KeyRound} description={`${roles.length} role · ${assignableCount} ability bisa diatur`}>
+                            {roles.length === 0 ? (
+                                <EmptyState className="text-base">Belum ada role.</EmptyState>
+                            ) : (
+                                <ul className="grid gap-3 md:grid-cols-2">
+                                    {roles.map((role) => (
+                                        <RoleCard key={role.id} role={role} selection={selection} total={assignableCount} onEdit={() => openFor(role)} />
+                                    ))}
+                                </ul>
+                            )}
+                        </Section>
+                    </TabsContent>
+                    <TabsContent value="matrix">
+                        <Section title="Matriks akses" icon={Grid3x3} description="Semua role dan ability dalam satu tabel. Centang lalu simpan sekali.">
+                            <RoleMatrix key={roles.map((role) => `${role.id}:${role.abilities.join(',')}`).join('|')} roles={roles} groups={abilityGroups} selection={selection} />
+                        </Section>
+                    </TabsContent>
+                </Tabs>
             </div>
 
             <RoleSheet

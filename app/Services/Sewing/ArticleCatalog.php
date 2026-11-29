@@ -15,6 +15,7 @@ class ArticleCatalog
     {
         return [
             'articles' => Article::query()
+                ->forProduction()
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get()

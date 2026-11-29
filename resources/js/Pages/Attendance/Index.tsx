@@ -10,19 +10,17 @@ import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatIdr } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     CalendarCheck,
     ChevronLeft,
     ChevronRight,
     CloudDownload,
     DollarSign,
-    Plus,
     Save,
     Settings2,
     Sparkles,
     Target,
-    Trash2,
     UserCheck,
 } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -66,15 +64,37 @@ type AttendanceProps = {
     };
     mealSettings: MealSettings;
     targetDay: TargetDayInfo | null;
-    canManageMealSettings: boolean;
+    canManageSettings: boolean;
+    workingHourOptions: number[];
+    defaultWorkingHours: number;
 };
 
-/** Same rule as MealAllowancePolicy on the server: di hari target, masuk lewat jam mulai atau pulang sebelum jam selesai = dipotong. */
-const missesTarget = (targetDay: TargetDayInfo | null, clockIn: string, clockOut: string) =>
-    targetDay !== null && ((clockIn !== '' && clockIn > targetDay.start) || (clockOut !== '' && clockOut < targetDay.end));
+const toMinutes = (clock: string) => {
+    const [h, m] = clock.split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+};
+const minutesBetween = (from: string, to: string) => {
+    const diff = toMinutes(to) - toMinutes(from);
+    return diff < 0 ? diff + 24 * 60 : diff;
+};
+
+/** Sama dengan MealAllowancePolicy: menit kerja yang kurang dari jam target. Jam kosong tidak dianggap kurang. */
+const shortMinutes = (targetDay: TargetDayInfo | null, clockIn: string, clockOut: string) =>
+    targetDay === null || clockIn === '' || clockOut === '' ? 0 : Math.max(0, minutesBetween(targetDay.start, targetDay.end) - minutesBetween(clockIn, clockOut));
+
+const missesTarget = (targetDay: TargetDayInfo | null, clockIn: string, clockOut: string) => shortMinutes(targetDay, clockIn, clockOut) > 0;
+
+/** Potongan proporsional: uang makan ÷ jam target × jam yang kurang (dibulatkan ke rupiah). */
+const targetDeduction = (amount: number, targetDay: TargetDayInfo | null, clockIn: string, clockOut: string) => {
+    const target = targetDay ? minutesBetween(targetDay.start, targetDay.end) : 0;
+    const short = shortMinutes(targetDay, clockIn, clockOut);
+    return target > 0 && short > 0 ? Math.round((amount * Math.min(short, target)) / target) : 0;
+};
 
 const allowanceFor = (rule: MealRule, targetDay: TargetDayInfo | null, clockIn: string, clockOut: string) =>
-    missesTarget(targetDay, clockIn, clockOut) ? Math.max(0, rule.amount - rule.target_deduction) : rule.amount;
+    Math.max(0, rule.amount - targetDeduction(rule.amount, targetDay, clockIn, clockOut));
+
+const hoursLabel = (minutes: number) => `${Math.floor(minutes / 60)}j${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
 
 const tierLabel = (tiers: MealTier[], index: number) => {
     const next = tiers[index + 1];
@@ -90,9 +110,7 @@ const localDateString = (d: Date) =>
 /** This page has no field to hang errors on (e.g. "sudah dibayar"), so show them as a toast. */
 const showFirstError = (errors: Record<string, string>) => toast.error(Object.values(errors)[0] ?? 'Gagal menyimpan. Coba lagi.');
 
-const WORKING_HOURS_OPTIONS = [9, 10, 11, 12];
-
-export default function AttendanceIndex({ date, rows, summary, mealSettings, targetDay, canManageMealSettings }: AttendanceProps) {
+export default function AttendanceIndex({ date, rows, summary, mealSettings, targetDay, canManageSettings, workingHourOptions, defaultWorkingHours }: AttendanceProps) {
 
     const changeDate = (newDate: string) => {
         router.get(route('attendances.index'), { date: newDate }, { preserveState: false });
@@ -125,7 +143,7 @@ export default function AttendanceIndex({ date, rows, summary, mealSettings, tar
     };
 
     const handleBatchPresent = () => {
-        router.post(route('attendances.batch'), { date, working_hours: 9 }, { preserveScroll: true, onError: showFirstError });
+        router.post(route('attendances.batch'), { date, working_hours: defaultWorkingHours }, { preserveScroll: true, onError: showFirstError });
     };
 
     return (
@@ -160,10 +178,10 @@ export default function AttendanceIndex({ date, rows, summary, mealSettings, tar
                                 {pullingHr ? 'Menarik…' : 'Tarik dari HR'}
                             </Button>
                         </ConfirmAction>
-                        <ConfirmAction title="Hadirkan semua penjahit internal?" description={`Tandai hadir ${targetDay ? `${targetDay.start}–${targetDay.end} (hari target)` : '9 jam'} untuk tanggal ${date}. Uang makan mengikuti masa kerja masing-masing.`} confirmLabel="Hadirkan semua" onConfirm={handleBatchPresent}>
+                        <ConfirmAction title="Hadirkan semua penjahit internal?" description={`Tandai hadir ${targetDay ? `${targetDay.start}–${targetDay.end} (hari target)` : `${defaultWorkingHours} jam`} untuk tanggal ${date}. Uang makan mengikuti masa kerja masing-masing.`} confirmLabel="Hadirkan semua" onConfirm={handleBatchPresent}>
                             <Button type="button" size="sm" className="col-span-3 sm:col-span-1">
                                 <Sparkles className="size-4" />
-                                {targetDay ? 'Hadirkan Semua' : 'Hadirkan Semua (9j)'}
+                                {targetDay ? 'Hadirkan Semua' : `Hadirkan Semua (${defaultWorkingHours}j)`}
                             </Button>
                         </ConfirmAction>
                     </div>
@@ -194,13 +212,22 @@ export default function AttendanceIndex({ date, rows, summary, mealSettings, tar
                     ) : (
                         <div className="grid gap-2 lg:grid-cols-2 [&>*]:min-w-0">
                             {rows.map((row) => (
-                                <AttendanceCard key={row.tailor_id} row={row} targetDay={targetDay} />
+                                <AttendanceCard key={row.tailor_id} row={row} targetDay={targetDay} hourOptions={workingHourOptions} />
                             ))}
                         </div>
                     )}
                 </Section>
 
-                {canManageMealSettings && <MealSettingsPanel settings={mealSettings} />}
+                {canManageSettings && (
+                    <p className="text-sm text-muted-foreground">
+                        Aturan uang makan dan pilihan jam kerja diatur di{' '}
+                        <Link href={route('settings.index')} className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline">
+                            <Settings2 className="size-4" />
+                            Pengaturan
+                        </Link>
+                        .
+                    </p>
+                )}
             </div>
         </AppLayout>
     );
@@ -228,7 +255,7 @@ function TargetDayPanel({ date, targetDay, settings }: { date: string; targetDay
                         <p className="font-bold">{targetDay ? `Hari target ${targetDay.start}–${targetDay.end}` : 'Bukan hari target'}</p>
                         <p className="text-sm text-muted-foreground">
                             {targetDay
-                                ? 'Penjahit yang masuk lewat jam mulai atau pulang sebelum jam selesai dipotong uang makannya sesuai masa kerja.'
+                                ? 'Jam masuk & pulang wajib diisi. Kalau jam kerjanya kurang dari jam target, uang makan dipotong per jam yang kurang (uang makan ÷ jam target × jam kurang).'
                                 : 'Tandai kalau hari ini penjahit wajib hadir penuh di jam tertentu.'}
                         </p>
                     </div>
@@ -266,120 +293,6 @@ function TargetDayPanel({ date, targetDay, settings }: { date: string; targetDay
     );
 }
 
-/** Aturan uang makan per masa kerja + potongan hari target. Disimpan di server, absensi yang belum dibayar ikut dihitung ulang. */
-function MealSettingsPanel({ settings }: { settings: MealSettings }) {
-    const fieldId = useId();
-    const [tiers, setTiers] = useState<MealTier[]>(settings.tiers);
-    const [targetStart, setTargetStart] = useState(settings.target_start);
-    const [targetEnd, setTargetEnd] = useState(settings.target_end);
-    const [busy, setBusy] = useState(false);
-
-    const updateTier = (index: number, key: keyof MealTier, value: string) =>
-        setTiers(tiers.map((tier, i) => (i === index ? { ...tier, [key]: value === '' ? 0 : Number(value) } : tier)));
-
-    const save = () =>
-        router.put(
-            route('attendances.meal-settings'),
-            { tiers, target_start: targetStart, target_end: targetEnd },
-            { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: showFirstError },
-        );
-
-    return (
-        <Section
-            title="Aturan uang makan"
-            icon={Settings2}
-            description="Nominal per hari hadir mengikuti masa kerja (dari tanggal masuk penjahit). Potongan hari target berlaku kalau penjahit tidak hadir penuh di hari target."
-        >
-            <div className="flex flex-col gap-3">
-                <div className="overflow-x-auto rounded-lg border">
-                    <table className="w-full text-sm">
-                        <thead className="bg-muted/50 text-left text-xs text-muted-foreground uppercase">
-                            <tr>
-                                <th className="px-3 py-2">Masa kerja mulai (tahun)</th>
-                                <th className="px-3 py-2">Uang makan / hari</th>
-                                <th className="px-3 py-2">Potongan hari target</th>
-                                <th className="px-3 py-2">
-                                    <span className="sr-only">Hapus</span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                            {tiers.map((tier, index) => (
-                                <tr key={index}>
-                                    <td className="px-3 py-2">
-                                        <Input
-                                            type="number"
-                                            min={0}
-                                            step={0.5}
-                                            value={tier.min_years}
-                                            onChange={(e) => updateTier(index, 'min_years', e.target.value)}
-                                            className="h-9 w-24"
-                                            disabled={index === 0}
-                                            aria-label={`Masa kerja mulai tingkat ${index + 1}`}
-                                        />
-                                        <span className="mt-1 block text-xs text-muted-foreground">{tierLabel(tiers, index)}</span>
-                                    </td>
-                                    <td className="px-3 py-2">
-                                        <Input type="number" min={0} step={1000} value={tier.amount} onChange={(e) => updateTier(index, 'amount', e.target.value)} className="h-9 w-32 tabular" aria-label={`Uang makan tingkat ${index + 1}`} />
-                                    </td>
-                                    <td className="px-3 py-2">
-                                        <Input
-                                            type="number"
-                                            min={0}
-                                            step={1000}
-                                            value={tier.target_deduction}
-                                            onChange={(e) => updateTier(index, 'target_deduction', e.target.value)}
-                                            className="h-9 w-32 tabular"
-                                            aria-label={`Potongan hari target tingkat ${index + 1}`}
-                                        />
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                        {index > 0 && (
-                                            <Button type="button" variant="ghost" size="sm" onClick={() => setTiers(tiers.filter((_, i) => i !== index))} aria-label={`Hapus tingkat ${index + 1}`}>
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                <div className="flex flex-wrap items-end gap-3">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setTiers([...tiers, { min_years: (tiers[tiers.length - 1]?.min_years ?? 0) + 1, amount: tiers[tiers.length - 1]?.amount ?? 0, target_deduction: 0 }])}
-                    >
-                        <Plus className="size-4" />
-                        Tambah tingkat
-                    </Button>
-                    <div className="flex flex-col gap-1">
-                        <Label htmlFor={`${fieldId}-target-start`} className="text-xs font-medium text-muted-foreground">Jam hari target bawaan</Label>
-                        <div className="flex items-center gap-1">
-                            <Input id={`${fieldId}-target-start`} type="time" value={targetStart} onChange={(e) => setTargetStart(e.target.value)} className="h-9 w-28 px-2" />
-                            <span className="text-muted-foreground">–</span>
-                            <Input type="time" value={targetEnd} onChange={(e) => setTargetEnd(e.target.value)} className="h-9 w-28 px-2" aria-label="Jam selesai hari target bawaan" />
-                        </div>
-                    </div>
-                    <ConfirmAction
-                        title="Simpan aturan uang makan?"
-                        description="Uang makan semua absensi yang belum dibayar akan dihitung ulang dengan aturan baru."
-                        confirmLabel="Simpan aturan"
-                        onConfirm={save}
-                    >
-                        <Button type="button" size="sm" className="h-9 sm:ml-auto" disabled={busy}>
-                            <Save className="size-4" />
-                            {busy ? 'Menyimpan…' : 'Simpan aturan'}
-                        </Button>
-                    </ConfirmAction>
-                </div>
-            </div>
-        </Section>
-    );
-}
-
 const STATUS_OPTIONS: { value: AttendanceRow['status']; label: string }[] = [
     { value: 'present', label: 'Hadir' },
     { value: 'permission', label: 'Izin' },
@@ -394,7 +307,7 @@ type SaveState = 'idle' | 'saving' | 'saved';
  * One tailor in two rows: name + meal allowance, then status and hours.
  * Status and hours save themselves on tap; clock times, a custom allowance and notes sit behind "Detail".
  */
-function AttendanceCard({ row, targetDay }: { row: AttendanceRow; targetDay: TargetDayInfo | null }) {
+function AttendanceCard({ row, targetDay, hourOptions }: { row: AttendanceRow; targetDay: TargetDayInfo | null; hourOptions: number[] }) {
     const fieldId = useId();
     const [status, setStatus] = useState<AttendanceRow['status']>(row.status);
     const [hours, setHours] = useState(row.working_hours);
@@ -402,7 +315,9 @@ function AttendanceCard({ row, targetDay }: { row: AttendanceRow; targetDay: Tar
     const [clockOut, setClockOut] = useState(row.clock_out ?? '');
     const [mealAllowance, setMealAllowance] = useState(row.meal_allowance ?? allowanceFor(row.meal_rule, targetDay, row.clock_in ?? '', row.clock_out ?? ''));
     const [note, setNote] = useState(row.note ?? '');
-    const [showDetail, setShowDetail] = useState(false);
+    const needsClock = (nextStatus: AttendanceRow['status'], inTime: string, outTime: string) => targetDay !== null && nextStatus === 'present' && (inTime === '' || outTime === '');
+    // Hari target: jam masuk/pulang wajib, jadi kolomnya langsung terbuka kalau belum diisi.
+    const [showDetail, setShowDetail] = useState(() => needsClock(row.status, row.clock_in ?? '', row.clock_out ?? '') && row.is_recorded);
     const [saveState, setSaveState] = useState<SaveState>('idle');
     const [recorded, setRecorded] = useState(row.is_recorded);
     const isPresent = status === 'present';
@@ -440,26 +355,43 @@ function AttendanceCard({ row, targetDay }: { row: AttendanceRow; targetDay: Tar
         );
     };
 
+    /** Hari target tanpa jam masuk/pulang: buka kolom jam dulu, simpan lewat "Simpan detail". */
+    const askForClock = () => {
+        setShowDetail(true);
+        toast.info(`Hari target ${targetDay?.start}–${targetDay?.end}: isi jam masuk & pulang ${row.tailor_name}, lalu Simpan.`);
+    };
+
     const changeStatus = (value: AttendanceRow['status']) => {
         const allowance = value === 'present' ? allowanceFor(row.meal_rule, targetDay, clockIn, clockOut) : 0;
         setStatus(value);
         setMealAllowance(allowance);
+        if (needsClock(value, clockIn, clockOut)) return askForClock();
         save({ status: value, mealAllowance: allowance });
     };
 
     /** Jam kerja dipakai untuk patokan tarif sample; uang makan tidak lagi bergantung jam kerja. */
     const changeHours = (value: number) => {
         setHours(value);
+        if (needsClock(status, clockIn, clockOut)) return askForClock();
         save({ hours: value });
     };
 
     /** Jam masuk/pulang bisa memicu potongan hari target, jadi uang makan dihitung ulang sebelum disimpan. */
     const saveDetail = () => {
+        if (needsClock(status, clockIn, clockOut)) {
+            toast.error('Hari target: jam masuk dan jam pulang wajib diisi.');
+            return;
+        }
         const allowance = isPresent ? allowanceFor(row.meal_rule, targetDay, clockIn, clockOut) : 0;
         const changedTimes = clockIn !== (row.clock_in ?? '') || clockOut !== (row.clock_out ?? '');
         const nextAllowance = changedTimes ? allowance : mealAllowance;
+        // Jam kerja ikut jam masuk–pulang (dibulatkan ke pilihan terdekat), sama seperti di server.
+        const worked = clockIn && clockOut ? minutesBetween(clockIn, clockOut) / 60 : null;
+        const nextHours =
+            worked === null ? hours : hourOptions.reduce((best, option) => (Math.abs(option - worked) < Math.abs(best - worked) ? option : best), hourOptions[0] ?? hours);
         setMealAllowance(nextAllowance);
-        save({ mealAllowance: nextAllowance });
+        setHours(nextHours);
+        save({ mealAllowance: nextAllowance, hours: nextHours });
     };
 
     const missedTarget = isPresent && missesTarget(targetDay, clockIn, clockOut);
@@ -487,9 +419,14 @@ function AttendanceCard({ row, targetDay }: { row: AttendanceRow; targetDay: Tar
                                     Belum dicatat
                                 </Badge>
                             )}
+                            {needsClock(status, clockIn, clockOut) && (
+                                <Badge variant="outline" className="border-amber-400 text-[11px] text-amber-700">
+                                    Isi jam masuk/pulang
+                                </Badge>
+                            )}
                             {missedTarget && (
                                 <Badge variant="outline" className="border-destructive/40 text-[11px] text-destructive">
-                                    Kurang dari target −{formatIdr(row.meal_rule.target_deduction)}
+                                    Kurang {hoursLabel(shortMinutes(targetDay, clockIn, clockOut))} −{formatIdr(targetDeduction(row.meal_rule.amount, targetDay, clockIn, clockOut))}
                                 </Badge>
                             )}
                         </p>
@@ -526,7 +463,7 @@ function AttendanceCard({ row, targetDay }: { row: AttendanceRow; targetDay: Tar
                     </div>
                     {isPresent && (
                         <div className="flex gap-1 rounded-lg bg-muted/50 p-0.5" role="group" aria-label={`Jam kerja ${row.tailor_name}`}>
-                            {WORKING_HOURS_OPTIONS.map((option) => (
+                            {(hourOptions.includes(hours) ? hourOptions : [...hourOptions, hours].sort((x, y) => x - y)).map((option) => (
                                 <Button variant="ghost"
                                     key={option}
                                     type="button"

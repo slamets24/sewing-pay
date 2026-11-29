@@ -6,6 +6,7 @@ use App\Enums\PayoutLineType;
 use App\Models\Payout;
 use App\Models\PayoutSlip;
 use App\Services\Sewing\HrAzzahraClient;
+use App\Services\Sewing\MealAllowancePolicy;
 use App\Services\Sewing\PayoutSlipWhatsappService;
 use Illuminate\Validation\ValidationException;
 
@@ -18,11 +19,12 @@ class SubmitPayoutToHrAction
     public function __construct(
         private readonly HrAzzahraClient $hr,
         private readonly PayoutSlipWhatsappService $slipLinks,
+        private readonly MealAllowancePolicy $mealPolicy,
     ) {}
 
     public function execute(Payout $payout, ?string $submittedBy = null): Payout
     {
-        $payout->load(['slips.tailor', 'slips.lines']);
+        $payout->load(['slips.tailor', 'slips.lines.tailorAttendance.tailor']);
 
         if (! $payout->isDraft() || $payout->isLockedByHr()) {
             throw ValidationException::withMessages(['payout' => 'Pencairan ini sudah dikirim ke HR atau sudah dibayar.']);
@@ -50,6 +52,27 @@ class SubmitPayoutToHrAction
     }
 
     /**
+     * Rincian uang makan per hari supaya HR bisa memeriksa hitungannya (nominal masa kerja, jam target, jam kurang, potongan).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function mealDetails(PayoutSlip $slip): array
+    {
+        $lines = $slip->lines->where('type', PayoutLineType::MealAllowance)->filter(fn ($line) => $line->tailorAttendance !== null);
+        $targetDays = $this->mealPolicy->targetDaysFor($lines->map(fn ($line) => $line->tailorAttendance->date));
+
+        return $lines
+            ->sortBy(fn ($line) => $line->tailorAttendance->date)
+            ->map(fn ($line): array => [
+                ...$this->mealPolicy->breakdown($line->tailorAttendance, $targetDays->get($line->tailorAttendance->date->toDateString())),
+                // Nominal yang benar-benar masuk slip.
+                'amount' => (int) $line->subtotal,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function payload(Payout $payout, ?string $submittedBy): array
@@ -71,6 +94,7 @@ class SubmitPayoutToHrAction
                 'sewing_amount' => (int) $slip->lines->where('type', PayoutLineType::Sewing)->sum('subtotal'),
                 'revision_amount' => (int) $slip->lines->where('type', PayoutLineType::Revision)->sum('subtotal'),
                 'meal_allowance_amount' => (int) $slip->lines->where('type', PayoutLineType::MealAllowance)->sum('subtotal'),
+                'meal_allowance_details' => $this->mealDetails($slip),
                 'gross_amount' => $slip->gross_amount,
                 'bonus_amount' => $slip->bonus_amount,
                 'kasbon_warung_amount' => $slip->kasbon_warung_amount,

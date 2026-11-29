@@ -20,7 +20,7 @@ class ManageWorkOrderItemAction
     public function add(WorkOrder $workOrder, array $data): WorkOrderItem
     {
         return DB::transaction(function () use ($workOrder, $data) {
-            $article = Article::query()->findOrFail($data['article_id']);
+            $article = Article::query()->forProduction()->findOrFail($data['article_id']);
             $variant = $this->variants->resolve($article, $data['color'] ?? null, $data['size'] ?? null);
 
             $existing = $workOrder->items()->where('article_variant_id', $variant->id)->lockForUpdate()->first();

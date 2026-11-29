@@ -48,7 +48,7 @@ export class ArticleForm {
     }
 
     static canRename(article: ArticleRecord): boolean {
-        return article.source === 'manual';
+        return article.source === 'manual' || article.source === 'sample';
     }
 
     static variantSummary(article: ArticleRecord): string {

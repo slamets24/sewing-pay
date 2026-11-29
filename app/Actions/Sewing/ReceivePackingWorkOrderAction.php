@@ -134,6 +134,7 @@ class ReceivePackingWorkOrderAction
             : null;
 
         $article ??= Article::query()
+            ->forProduction()
             ->whereNull('packing_article_id')
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
             ->when($brandName, fn ($query) => $query->whereRaw('LOWER(brand_name) = ?', [mb_strtolower($brandName)]))

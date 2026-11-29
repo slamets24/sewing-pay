@@ -65,7 +65,7 @@ class StoreWorkOrderRequest extends FormRequest
 
                 $articleIds = collect($items)->pluck('article_id')->filter()->unique()->values();
                 if ($articleIds->isNotEmpty()) {
-                    $existingCount = Article::query()->whereIn('id', $articleIds)->count();
+                    $existingCount = Article::query()->forProduction()->whereIn('id', $articleIds)->count();
                     if ($existingCount !== $articleIds->count()) {
                         $validator->errors()->add('items', 'Ada artikel yang dipilih tidak valid atau sudah dihapus.');
                     }

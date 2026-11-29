@@ -39,6 +39,7 @@ class WorkOrderPresenter
                 ->groupBy('article_id')
                 ->map(fn ($group) => [
                     'name' => $group->first()->article?->name ?? '-',
+                    'brand' => $group->first()->article?->brand_name ?: null,
                     'processes' => $group->first()->article?->processNames() ?? [],
                     'qty' => (int) $group->sum('planned_qty'),
                     'warehouse_qty' => (int) $group->sum(fn (WorkOrderItem $item) => $item->availableQty()),

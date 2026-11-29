@@ -9,33 +9,53 @@ use App\Models\ArticleSewingSample;
 /**
  * Turns sample sewing times into an accountable rate suggestion.
  *
- * Colors are averaged across tailors first. With at least three colors, the
- * suggestion is the mean of the fastest, the one nearest the middle, and the
- * slowest, priced at the hourly rate, then rounded to the nearest thousand.
+ * Samples are grouped by their label (usually a color) and averaged first. The suggestion then follows the rule set
+ * in Pengaturan › Patokan tarif sample (OpsewSettings): how many samples are needed, how they are combined
+ * (fastest/middle/slowest, average of all, or median), an optional adjustment in percent, and the rounding.
  */
 class ArticlePriceBenchmark
 {
-    public const NEEDED_COLORS = 3;
+    private readonly OpsewSettings $settings;
+
+    public function __construct(?OpsewSettings $settings = null)
+    {
+        $this->settings = $settings ?? new OpsewSettings;
+    }
 
     /**
      * @param  list<array{id: int, color: string, tailor_name: string, duration_seconds: int, started_at: string, finished_at: string, tailor_id: int}>  $samples
+     * @param  array{min_samples: int, method: string, rounding: int, adjustment_percent: float, fallback_hourly_rate: int}|int|null  $rules
+     *                                                                                                                                        null = aturan dari Pengaturan; angka = aturan bawaan dengan tarif per jam itu.
      * @return array<string, mixed>
      */
-    public function build(array $samples, int $hourlyRate): array
+    public function build(array $samples, array|int|null $rules = null): array
     {
-        $colors = $this->colors($samples, $hourlyRate);
-        $ready = count($colors) >= self::NEEDED_COLORS;
-        $picked = $ready ? $this->pick($colors) : ['points' => [], 'others' => $colors];
+        $rules = match (true) {
+            is_int($rules) => ['fallback_hourly_rate' => $rules] + OpsewSettings::DEFAULT_BENCHMARK,
+            $rules === null => $this->settings->benchmark(),
+            default => $rules + OpsewSettings::DEFAULT_BENCHMARK,
+        };
+        $hourlyRate = $rules['fallback_hourly_rate'];
+        // Sample yang jadwal kerja penjahitnya belum selesai belum punya harga pasti, jadi belum dihitung.
+        $colors = $this->colors(array_values(array_filter($samples, fn (array $sample) => empty($sample['awaiting']))), $hourlyRate);
+        $ready = count($colors) >= $rules['min_samples'];
+        $picked = $ready ? $this->pick($colors, $rules['method']) : ['points' => [], 'others' => $colors];
         $prices = array_column($picked['points'], 'price');
         $raw = $prices === [] ? null : (int) round(array_sum($prices) / count($prices));
+        $adjusted = $raw === null ? null : (int) round($raw * (1 + $rules['adjustment_percent'] / 100));
 
         return [
             'hourly_rate' => $hourlyRate,
             'ready' => $ready,
             'color_count' => count($colors),
-            'needed' => self::NEEDED_COLORS,
+            'needed' => $rules['min_samples'],
+            'method' => $rules['method'],
+            'method_label' => OpsewSettings::BENCHMARK_METHODS[$rules['method']] ?? $rules['method'],
+            'rounding' => $rules['rounding'],
+            'adjustment_percent' => $rules['adjustment_percent'],
             'raw_average' => $raw,
-            'suggested_rate' => $raw === null ? null : (int) (round($raw / 1000) * 1000),
+            'adjusted_average' => $adjusted,
+            'suggested_rate' => $adjusted === null ? null : $this->round($adjusted, $rules['rounding']),
             'points' => $picked['points'],
             'others' => $picked['others'],
             'samples' => array_map(fn (array $sample) => [
@@ -43,14 +63,44 @@ class ArticlePriceBenchmark
                 'color' => $sample['color'],
                 'tailor_id' => $sample['tailor_id'],
                 'tailor_name' => $sample['tailor_name'],
-                'working_hours' => $sample['working_hours'] ?? 9,
-                'meal_allowance' => $sample['meal_allowance'] ?? 241400,
+                'working_hours' => $sample['working_hours'] ?? null,
+                'meal_allowance' => $sample['meal_allowance'] ?? null,
                 'started_at' => $sample['started_at'],
                 'finished_at' => $sample['finished_at'],
-                'minutes_label' => $this->minutesLabel($sample['duration_seconds']),
+                'pieces' => $sample['pieces'] ?? null,
+                'awaiting' => ! empty($sample['awaiting']),
+                'minutes_label' => $this->sampleLabel($sample),
                 'price' => $this->samplePrice($sample, $hourlyRate),
             ], $samples),
         ];
+    }
+
+    /**
+     * Hitung ulang saran tarif semua artikel yang punya sample (mis. setelah aturan patokan diubah).
+     * Dengan $refreshDailyRates, standar harian tiap sample ikut diganti ke nilai Pengaturan saat ini.
+     */
+    public function resyncAll(bool $refreshDailyRates = false): int
+    {
+        $count = 0;
+
+        Article::query()->whereHas('sewingSamples')->get()->each(function (Article $article) use ($refreshDailyRates, &$count): void {
+            if ($refreshDailyRates) {
+                $article->sewingSamples()->get()->each(function (ArticleSewingSample $sample): void {
+                    $hours = $sample->working_hours ?: $this->settings->defaultWorkingHours();
+                    $sample->update(['working_hours' => $hours, 'meal_allowance' => $this->settings->dailyRateFor($hours)]);
+                });
+            }
+
+            $this->sync($article);
+            $count++;
+        });
+
+        return $count;
+    }
+
+    private function round(int $value, int $step): int
+    {
+        return $step > 0 ? (int) (round($value / $step) * $step) : $value;
     }
 
     public function sync(Article $article): void
@@ -68,12 +118,14 @@ class ArticlePriceBenchmark
             'color' => $sample->color,
             'tailor_id' => $sample->tailor_id,
             'tailor_name' => $sample->tailor->name,
-            'working_hours' => $sample->working_hours ?? 9,
-            'meal_allowance' => $sample->meal_allowance ?? 241400,
+            'working_hours' => $sample->working_hours,
+            'meal_allowance' => $sample->meal_allowance,
             'duration_seconds' => $sample->duration_seconds,
+            'pieces' => $sample->pieces,
+            'awaiting' => $sample->awaiting_attendance,
             'started_at' => $sample->started_at?->format('Y-m-d H:i') ?? '',
             'finished_at' => $sample->finished_at?->format('Y-m-d H:i') ?? '',
-        ])->all(), (int) config('sewing.benchmark_hourly_rate'));
+        ])->all());
 
         $payload['calculated_at'] = now()->format('Y-m-d H:i');
 
@@ -113,7 +165,7 @@ class ArticlePriceBenchmark
                 'color' => $group['color'],
                 'seconds' => $seconds,
                 'price' => $avgPrice,
-                'minutes_label' => $this->minutesLabel($seconds),
+                'minutes_label' => count($group['pieces']) === 1 ? $this->sampleLabel($group['pieces'][0]) : $this->minutesLabel($seconds),
                 'tailor_label' => $this->tailorLabel($group['pieces']),
             ];
         }
@@ -124,14 +176,26 @@ class ArticlePriceBenchmark
     }
 
     /**
+     * Pilih sample yang masuk rata-rata sesuai metode. Sample diurutkan dari tercepat.
+     *
      * @param  list<array{color: string, seconds: float, price: int, tailor_label: string, minutes_label: string}>  $colors
      * @return array{points: list<array<string, mixed>>, others: list<array<string, mixed>>}
      */
-    private function pick(array $colors): array
+    private function pick(array $colors, string $method = 'three_points'): array
     {
-        $last = count($colors) - 1;
-        $middle = $this->middleIndex($colors);
-        $roles = [0 => 'tercepat', $middle => 'sedang', $last => 'terlambat'];
+        $count = count($colors);
+        $last = $count - 1;
+
+        $roles = match (true) {
+            $method === 'average' => array_fill(0, $count, 'sampel'),
+            $method === 'median' => $count % 2 === 1
+                ? [intdiv($count, 2) => 'tengah']
+                : [intdiv($count, 2) - 1 => 'tengah', intdiv($count, 2) => 'tengah'],
+            // 3 titik butuh minimal 3 sample; kurang dari itu semua sample dirata-rata.
+            $count < 3 => array_fill(0, $count, 'sampel'),
+            default => [0 => 'tercepat', $this->middleIndex($colors) => 'sedang', $last => 'terlambat'],
+        };
+
         $points = [];
         $others = [];
 
@@ -149,8 +213,6 @@ class ArticlePriceBenchmark
                 $others[] = $row;
             }
         }
-
-        usort($points, fn (array $a, array $b) => array_search($a['role'], ['tercepat', 'sedang', 'terlambat'], true) <=> array_search($b['role'], ['tercepat', 'sedang', 'terlambat'], true));
 
         return ['points' => $points, 'others' => $others];
     }
@@ -189,28 +251,44 @@ class ArticlePriceBenchmark
     {
         if (count($pieces) === 1) {
             $p = $pieces[0];
-            $hours = !empty($p['working_hours']) ? ' ('.$p['working_hours'].'j)' : '';
+            $hours = ! empty($p['working_hours']) ? ' ('.$p['working_hours'].'j)' : '';
 
             return $p['tailor_name'].$hours;
         }
 
         return implode(', ', array_map(
-            fn (array $piece) => $piece['tailor_name'].' ('.$this->minutesLabel($piece['duration_seconds']).(!empty($piece['working_hours']) ? ', '.$piece['working_hours'].'j' : '').')',
+            fn (array $piece) => $piece['tailor_name'].' ('.$this->sampleLabel($piece).(empty($piece['pieces']) && ! empty($piece['working_hours']) ? ', '.$piece['working_hours'].'j' : '').')',
             $pieces,
         ));
     }
 
-    public function samplePrice(array $sample, int $fallbackHourlyRate = 26_000): int
+    public function samplePrice(array $sample, ?int $fallbackHourlyRate = null): int
     {
         $seconds = $sample['duration_seconds'] ?? 0;
         $workingHours = $sample['working_hours'] ?? null;
         $mealAllowance = $sample['meal_allowance'] ?? null;
+        $pieces = $sample['pieces'] ?? null;
+
+        // Sample per hari: standar harian ÷ jumlah pcs selesai hari itu.
+        if ($pieces && $mealAllowance) {
+            return (int) round($mealAllowance / $pieces);
+        }
 
         if ($workingHours && $mealAllowance && $workingHours > 0) {
             return (int) round($seconds / ($workingHours * 3600) * $mealAllowance);
         }
 
-        return (int) round($seconds / 3600 * $fallbackHourlyRate);
+        return (int) round($seconds / 3600 * ($fallbackHourlyRate ?? $this->settings->benchmark()['fallback_hourly_rate']));
+    }
+
+    /** "20 pcs / 9 jam" untuk sample per hari, "40 menit" untuk sample lama per pcs. */
+    private function sampleLabel(array $sample): string
+    {
+        if (! empty($sample['pieces'])) {
+            return $sample['pieces'].' pcs / '.($sample['working_hours'] ?? '?').' jam';
+        }
+
+        return $this->minutesLabel($sample['duration_seconds']);
     }
 
     private function price(int|float $seconds, int $hourlyRate): int

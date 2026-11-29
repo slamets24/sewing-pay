@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Sewing\OpsewSettings;
+use App\Services\Sewing\SampleAttendanceRates;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +37,13 @@ class TailorAttendance extends Model
         ];
     }
 
+    /** Jam kerja aktual menentukan harga sample hari itu, jadi sample penjahit ini ikut diperbarui. */
+    protected static function booted(): void
+    {
+        static::saved(fn (TailorAttendance $attendance) => app(SampleAttendanceRates::class)->refreshForAttendance($attendance));
+        static::deleted(fn (TailorAttendance $attendance) => app(SampleAttendanceRates::class)->refreshForAttendance($attendance));
+    }
+
     public function tailor(): BelongsTo
     {
         return $this->belongsTo(Tailor::class);
@@ -51,54 +60,26 @@ class TailorAttendance extends Model
     }
 
     /**
-     * Uang makan riil karyawan harian:
-     * - Kerja >= 10 jam: Rp 35.000
-     * - Kerja < 10 jam: Rp 30.000
-     */
-    public static function calculateMealAllowance(int $hours, string $status = 'present'): int
-    {
-        if ($status !== 'present') {
-            return 0;
-        }
-
-        $under10 = (int) config('sewing.meal_allowance.under_10_hours', 30_000);
-        $over10 = (int) config('sewing.meal_allowance.ten_hours_or_more', 35_000);
-
-        return $hours >= 10 ? $over10 : $under10;
-    }
-
-    /**
-     * Standar acuan harian KHUSUS perhitungan tarif sample artikel:
-     * 9j = 241.400, 10j = 265.000, 11j = 295.000, 12j = 321.800
+     * Standar nilai harian KHUSUS perhitungan tarif sample artikel, per jam kerja.
+     * Diatur admin di Pengaturan › Jam kerja & standar harian.
      */
     public static function standardBenchmarkRate(int $hours): int
     {
-        $rates = (array) config('sewing.benchmark_standard_rates', [
-            9 => 241_400,
-            10 => 265_000,
-            11 => 295_000,
-            12 => 321_800,
-        ]);
-
-        return $rates[$hours] ?? 241_400;
+        return app(OpsewSettings::class)->dailyRateFor($hours);
     }
 
     public static function benchmarkRatePerMinute(int $hours): float
     {
-        $dailyStandard = self::standardBenchmarkRate($hours);
-
-        return $dailyStandard / ($hours * 60);
+        return self::standardBenchmarkRate($hours) / ($hours * 60);
     }
 
-    public static function allowanceForHours(int $hours): int
-    {
-        return self::calculateMealAllowance($hours);
-    }
-
+    /** Jam kerja dari jam masuk-pulang, dibulatkan ke pilihan jam kerja terdekat yang diatur admin. */
     public static function determineWorkingHours(?string $clockIn, ?string $clockOut): int
     {
+        $settings = app(OpsewSettings::class);
+
         if (empty($clockIn) || empty($clockOut)) {
-            return (int) config('sewing.default_working_hours', 9);
+            return $settings->defaultWorkingHours();
         }
 
         try {
@@ -109,19 +90,9 @@ class TailorAttendance extends Model
                 $out->addDay();
             }
 
-            $diffHours = $in->diffInMinutes($out) / 60;
-
-            if ($diffHours <= 9.5) {
-                return 9;
-            } elseif ($diffHours <= 10.5) {
-                return 10;
-            } elseif ($diffHours <= 11.5) {
-                return 11;
-            }
-
-            return 12;
+            return $settings->nearestWorkingHours($in->diffInMinutes($out) / 60);
         } catch (\Throwable) {
-            return (int) config('sewing.default_working_hours', 9);
+            return $settings->defaultWorkingHours();
         }
     }
 }

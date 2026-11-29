@@ -23,24 +23,27 @@ import { cn } from '@/lib/utils';
 import { PriceBenchmarkSheet } from '@/components/sewing/master/price-benchmark-sheet';
 import { useCan } from '@/lib/abilities';
 import { floorActions } from '@/services/floor-actions';
-import type { ArticleRecord, TailorRecord } from '@/types/sewing';
+import type { ArticleRecord, TailorRecord, WorkHoursSetting } from '@/types/sewing';
 import { useForm } from '@inertiajs/react';
-import { Barcode, CloudDownload, Info, LoaderCircle, Pencil, Plus, Power, PowerOff, Save, Shirt, StickyNote, TriangleAlert } from 'lucide-react';
+import type { SharedData } from '@/types';
+import { Barcode, Check, CloudDownload, FlaskConical, Info, Link2, LoaderCircle, Pencil, Plus, Power, PowerOff, Save, Shirt, StickyNote, TriangleAlert } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 
 type ArticlesProps = {
     articles: ArticleRecord[];
     tailors: Array<Pick<TailorRecord, 'id' | 'name' | 'code' | 'type'>>;
     benchmarkHourlyRate: number;
+    workHours: WorkHoursSetting;
+    todayAttendanceHours: Record<number, number>;
     packingConfigured: boolean;
     lastSyncedAt: string | null;
 };
 
 const PAGE_SIZE = 40;
 
-const SOURCE_TONE: Record<ArticleRecord['source'], Tone> = { packingv2: 'ready', manual: 'other' };
+const SOURCE_TONE: Record<ArticleRecord['source'], Tone> = { packingv2: 'ready', manual: 'other', sample: 'sewing' };
 
-export default function Articles({ articles, tailors, benchmarkHourlyRate, packingConfigured, lastSyncedAt }: ArticlesProps) {
+export default function Articles({ articles, tailors, benchmarkHourlyRate, workHours, todayAttendanceHours, packingConfigured, lastSyncedAt }: ArticlesProps) {
     const can = useCan();
     // Each part of the page follows its own ability (Master Data › Role & Akses).
     const canEdit = can('articles.update');
@@ -51,6 +54,9 @@ export default function Articles({ articles, tailors, benchmarkHourlyRate, packi
     const [limit, setLimit] = useState(PAGE_SIZE);
     const [sheet, setSheet] = useState(() => SheetState.closed<ArticleRecord>());
     const [benchmarkId, setBenchmarkId] = useState<number | null>(null);
+    const [creatingSample, setCreatingSample] = useState(false);
+    const [linkingId, setLinkingId] = useState<number | null>(null);
+    const linkingArticle = articles.find((article) => article.id === linkingId) ?? null;
     const benchmarkArticle = articles.find((article) => article.id === benchmarkId) ?? null;
 
     const options = useMemo(() => ArticleFilter.options(articles), [articles]);
@@ -68,11 +74,21 @@ export default function Articles({ articles, tailors, benchmarkHourlyRate, packi
         <AppLayout title="Artikel & tarif">
             <PageIntro
                 actions={
-                    canCreate && (
-                        <Button variant={canEdit ? 'outline' : 'default'} onClick={() => openFor(null)}>
-                            <Plus />
-                            Tambah artikel manual
-                        </Button>
+                    (canCreate || canSamples) && (
+                        <>
+                            {canSamples && (
+                                <Button variant="outline" onClick={() => setCreatingSample(true)}>
+                                    <FlaskConical />
+                                    Artikel sample baru
+                                </Button>
+                            )}
+                            {canCreate && (
+                                <Button variant={canEdit ? 'outline' : 'default'} onClick={() => openFor(null)}>
+                                    <Plus />
+                                    Tambah artikel manual
+                                </Button>
+                            )}
+                        </>
                     )
                 }
             />
@@ -113,7 +129,7 @@ export default function Articles({ articles, tailors, benchmarkHourlyRate, packi
                         <>
                             <ul className="grid gap-3 md:grid-cols-2">
                                 {visible.slice(0, limit).map((article) => (
-                                    <ArticleCard key={article.id} article={article} canEdit={canEdit} canSync={canSync} canSamples={canSamples} packingConfigured={packingConfigured} onEdit={() => openFor(article)} onBenchmark={() => setBenchmarkId(article.id)} />
+                                    <ArticleCard key={article.id} article={article} canEdit={canEdit} canSync={canSync} canSamples={canSamples} packingConfigured={packingConfigured} onEdit={() => openFor(article)} onBenchmark={() => setBenchmarkId(article.id)} onLink={() => setLinkingId(article.id)} />
                                 ))}
                             </ul>
                             {visible.length > limit && (
@@ -138,10 +154,28 @@ export default function Articles({ articles, tailors, benchmarkHourlyRate, packi
                 article={benchmarkArticle}
                 tailors={tailors}
                 hourlyRate={benchmarkHourlyRate}
+                workHours={workHours}
+                todayAttendanceHours={todayAttendanceHours}
                 canAdoptRate={canEdit}
                 canManageSamples={canSamples}
                 onOpenChange={(open) => {
                     if (!open) setBenchmarkId(null);
+                }}
+            />
+            <SampleArticleSheet
+                open={creatingSample}
+                onOpenChange={setCreatingSample}
+                onCreated={(id) => {
+                    setCreatingSample(false);
+                    if (id) setBenchmarkId(id);
+                }}
+            />
+            <LinkSampleSheet
+                key={linkingArticle?.id ?? 'none'}
+                sample={linkingArticle}
+                articles={articles}
+                onOpenChange={(open) => {
+                    if (!open) setLinkingId(null);
                 }}
             />
         </AppLayout>
@@ -183,9 +217,19 @@ function PackingSyncPanel({ configured, lastSyncedAt, canSync }: { configured: b
 }
 
 /** canEdit = may edit the article and its rates (ability articles.update). */
-type ArticleCardProps = { article: ArticleRecord; canEdit: boolean; canSync: boolean; canSamples: boolean; packingConfigured: boolean; onEdit: () => void; onBenchmark: () => void };
+type ArticleCardProps = {
+    article: ArticleRecord;
+    canEdit: boolean;
+    canSync: boolean;
+    canSamples: boolean;
+    packingConfigured: boolean;
+    onEdit: () => void;
+    onBenchmark: () => void;
+    onLink: () => void;
+};
 
-function ArticleCard({ article, canEdit, canSync, canSamples, packingConfigured, onEdit, onBenchmark }: ArticleCardProps) {
+function ArticleCard({ article, canEdit, canSync, canSamples, packingConfigured, onEdit, onBenchmark, onLink }: ArticleCardProps) {
+    const isSample = article.source === 'sample';
     const needsRate = ArticleFilter.needsRate(article);
     // Variants without an official packingv2 barcode can be requested from packingv2 (owner only).
     const canProvision = canSync && packingConfigured && article.variants_count > 0 && article.barcode_count < article.variants_count;
@@ -214,11 +258,24 @@ function ArticleCard({ article, canEdit, canSync, canSamples, packingConfigured,
 
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-muted-foreground">
                     <Barcode className="size-4 shrink-0" aria-hidden />
-                    {ArticleForm.variantSummary(article)}
+                    {isSample ? 'Belum ada varian (menunggu rilis packing)' : ArticleForm.variantSummary(article)}
                     {canProvision && <ProvisionBarcodeButton article={article} />}
                 </div>
 
-                {canEdit ? (
+                {isSample ? (
+                    <div className="flex flex-col gap-2 rounded-md border border-dashed border-stage-sewing/50 bg-stage-sewing/8 p-3 text-sm">
+                        <p className="flex items-start gap-2">
+                            <FlaskConical className="mt-0.5 size-4 shrink-0 text-stage-sewing" aria-hidden />
+                            <span>Artikel sementara untuk sample. Belum bisa dipakai di WO. Setelah artikel resmi rilis dari packing, sambungkan supaya sample-nya pindah.</span>
+                        </p>
+                        {canSamples && (
+                            <Button type="button" size="sm" variant="outline" onClick={onLink} className="self-start">
+                                <Link2 />
+                                Sambungkan ke artikel resmi
+                            </Button>
+                        )}
+                    </div>
+                ) : canEdit ? (
                     <RateEditor key={`${article.id}-${article.sewing_rate}-${article.makloon_sewing_rate}`} article={article} />
                 ) : (
                     <RateSummary article={article} />
@@ -262,7 +319,7 @@ function BenchmarkLine({ article, canEdit, onOpen }: { article: ArticleRecord; c
                 {ready
                     ? `Patokan sample ${formatIdr(benchmark?.suggested_rate ?? 0)}${matches ? ' · sama dengan tarif' : ''}`
                     : benchmark
-                      ? `Sample ${benchmark.color_count} dari ${benchmark.needed} warna`
+                      ? `Sample ${benchmark.color_count} dari ${benchmark.needed}`
                       : 'Belum ada sample waktu'}
             </span>
             <Button type="button" variant="ghost" size="sm" onClick={onOpen} className="h-8">
@@ -463,6 +520,121 @@ function ArticleSheet({ state, canEdit, onOpenChange }: ArticleSheetProps) {
             <FormField label="Catatan" htmlFor="article-notes" error={form.errors.notes}>
                 <Textarea id="article-notes" rows={3} className="text-base md:text-base" value={form.data.notes} onChange={(event) => form.setData('notes', event.target.value)} />
             </FormField>
+        </FormSheet>
+    );
+}
+
+/** Artikel sementara: dipakai mencatat sample sebelum nama dan warna resmi keluar dari packing. */
+function SampleArticleSheet({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (id: number | null) => void }) {
+    const form = useForm({ name: '', brand_name: '', notes: '' });
+
+    const submit = () =>
+        form.post(route('articles.sample-articles.store'), {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                form.reset();
+                onCreated((page.props as unknown as SharedData).flash?.created_article_id ?? null);
+            },
+        });
+
+    return (
+        <FormSheet
+            open={open}
+            onOpenChange={onOpenChange}
+            title="Artikel sample baru"
+            description="Untuk mencatat waktu jahit sample sebelum artikel resmi rilis dari packing. Nama boleh sementara."
+            submitLabel="Buat & catat sample"
+            processing={form.processing}
+            onSubmit={submit}
+        >
+            <FormField label="Nama sementara" htmlFor="sample-article-name" error={form.errors.name}>
+                <Input
+                    id="sample-article-name"
+                    placeholder="Contoh: Gamis kerah V (sample Nov)"
+                    value={form.data.name}
+                    onChange={(event) => form.setData('name', event.target.value)}
+                    aria-invalid={!!form.errors.name || undefined}
+                    autoComplete="off"
+                />
+            </FormField>
+            <FormField label="Brand (opsional)" htmlFor="sample-article-brand" error={form.errors.brand_name}>
+                <Input id="sample-article-brand" value={form.data.brand_name} onChange={(event) => form.setData('brand_name', event.target.value)} autoComplete="off" />
+            </FormField>
+            <FormField label="Catatan (opsional)" htmlFor="sample-article-notes" error={form.errors.notes}>
+                <Textarea id="sample-article-notes" rows={3} className="text-base md:text-base" value={form.data.notes} onChange={(event) => form.setData('notes', event.target.value)} />
+            </FormField>
+            <Alert>
+                <Info />
+                <AlertTitle className="text-base">Warna tidak wajib</AlertTitle>
+                <AlertDescription className="text-sm">Sample tanpa warna otomatis diberi label Sample 1, Sample 2, dst. Artikel ini tidak muncul di pilihan WO.</AlertDescription>
+            </Alert>
+        </FormSheet>
+    );
+}
+
+/** Pilih artikel resmi untuk menampung sample dari artikel sementara. */
+function LinkSampleSheet({ sample, articles, onOpenChange }: { sample: ArticleRecord | null; articles: ArticleRecord[]; onOpenChange: (open: boolean) => void }) {
+    const [query, setQuery] = useState(sample?.name ?? '');
+    const form = useForm({ target_article_id: null as number | null });
+    const candidates = useMemo(() => {
+        const official = articles.filter((article) => article.source !== 'sample');
+        return ArticleFilter.initial().withQuery(query).apply(official).slice(0, 30);
+    }, [articles, query]);
+    const target = articles.find((article) => article.id === form.data.target_article_id) ?? null;
+    const sampleCount = sample?.benchmark?.samples.length ?? 0;
+
+    const submit = () => {
+        if (!sample || !target) return;
+        form.post(route('articles.sample-articles.link', sample.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) });
+    };
+
+    return (
+        <FormSheet
+            open={sample !== null}
+            onOpenChange={onOpenChange}
+            title="Sambungkan ke artikel resmi"
+            description={sample ? `${sample.display_name} · ${sampleCount} sample` : undefined}
+            submitLabel={target ? `Pindahkan ke ${target.display_name}` : 'Pilih artikel dulu'}
+            processing={form.processing}
+            disabled={!target}
+            onSubmit={submit}
+        >
+            <p className="text-sm text-muted-foreground">
+                Semua sample pindah ke artikel yang dipilih, nama sementara diingat sebagai alias, lalu artikel sementara dihapus. Tarif resmi tidak berubah; saran tarifnya dihitung ulang.
+            </p>
+            <SearchBox value={query} onChange={setQuery} placeholder="Cari artikel resmi…" label="Cari artikel resmi" />
+            {form.errors.target_article_id && <InputError message={form.errors.target_article_id} />}
+            {candidates.length === 0 ? (
+                <EmptyState className="text-base">Tidak ada artikel resmi yang cocok. Ubah kata pencarian, atau tarik dulu artikel dari packingv2.</EmptyState>
+            ) : (
+                <ul className="flex flex-col gap-2" role="listbox" aria-label="Artikel resmi">
+                    {candidates.map((article) => {
+                        const selected = article.id === form.data.target_article_id;
+                        return (
+                            <li key={article.id}>
+                                <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={selected}
+                                    onClick={() => form.setData('target_article_id', article.id)}
+                                    className={cn(
+                                        'flex w-full items-center gap-3 rounded-md border p-3 text-left transition-colors',
+                                        selected ? 'border-primary bg-primary/8' : 'bg-card hover:bg-muted/60',
+                                    )}
+                                >
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block font-semibold wrap-anywhere">{article.display_name}</span>
+                                        <span className="block text-xs text-muted-foreground">
+                                            {joinMeta(article.brand_name, article.source_label, article.colors.length > 0 ? `${article.colors.length} warna` : null)}
+                                        </span>
+                                    </span>
+                                    {selected && <Check className="size-5 shrink-0 text-primary" aria-hidden />}
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
         </FormSheet>
     );
 }

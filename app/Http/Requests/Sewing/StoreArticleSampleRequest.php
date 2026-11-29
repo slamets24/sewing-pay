@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Sewing;
 
+use App\Services\Sewing\OpsewSettings;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreArticleSampleRequest extends FormRequest
 {
@@ -30,9 +32,11 @@ class StoreArticleSampleRequest extends FormRequest
     {
         return [
             'tailor_id' => ['required', 'integer', 'exists:tailors,id'],
-            'color' => ['required', 'string', 'max:60'],
-            'working_hours' => ['nullable', 'integer', 'in:9,10,11,12'],
+            // Label sample: warna kalau sudah pasti, boleh kosong (otomatis "Sample 1", "Sample 2", ...).
+            'color' => ['nullable', 'string', 'max:60'],
+            'working_hours' => ['nullable', 'integer', Rule::in(app(OpsewSettings::class)->workHourValues())],
             'duration_minutes' => ['nullable', 'numeric', 'min:1', 'max:1440'],
+            'sample_date' => ['nullable', 'date', 'before_or_equal:today'],
             'started_at' => ['required_without:duration_minutes', 'nullable', 'date'],
             'finished_at' => ['required_without:duration_minutes', 'nullable', 'date'],
         ];

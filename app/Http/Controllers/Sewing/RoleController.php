@@ -8,7 +8,9 @@ use App\Http\Requests\Sewing\RoleRequest;
 use App\Models\Role;
 use App\Support\Access\AbilityAudit;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -82,6 +84,33 @@ class RoleController extends Controller
         $role->save();
 
         return Redirect::back()->with('status', "Role {$role->name} diperbarui.");
+    }
+
+    /**
+     * Tabel akses (ability x role): simpan beberapa role sekaligus. Role terkunci (Owner, tanpa login) dilewati.
+     */
+    public function updateMatrix(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['present', 'array'],
+            'roles.*.*' => ['string', Rule::in(array_map(fn (Ability $ability) => $ability->value, Ability::assignable()))],
+        ], [
+            'roles.*.*.in' => 'Ada ability yang tidak dikenal atau khusus Owner.',
+        ]);
+
+        $saved = 0;
+
+        foreach (Role::query()->whereKey(array_keys($validated['roles']))->get() as $role) {
+            if ($role->isLocked()) {
+                continue;
+            }
+
+            $role->update(['abilities' => Ability::normalize($validated['roles'][$role->id] ?? [])]);
+            $saved++;
+        }
+
+        return Redirect::back()->with('status', "Akses {$saved} role disimpan.");
     }
 
     public function destroy(Role $role): RedirectResponse

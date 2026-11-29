@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 /**
  * Aturan uang makan penjahit internal, bisa diubah admin dari halaman Absensi:
  * - nominal per hari hadir mengikuti masa kerja (tanggal masuk penjahit),
- * - di hari target, penjahit yang datang setelah jam mulai atau pulang sebelum jam selesai dipotong sesuai tingkat masa kerjanya.
+ * - di hari target, kekurangan jam kerja dipotong proporsional (uang makan ÷ jam target × jam yang kurang).
  */
 class MealAllowancePolicy
 {
@@ -97,8 +97,10 @@ class MealAllowancePolicy
 
     /**
      * Uang makan satu hari. Hanya status "present" yang dapat uang makan.
-     * Di hari target dipotong kalau jam masuk lewat dari jam mulai atau jam pulang sebelum jam selesai
-     * (jam yang belum diisi tidak dianggap kurang).
+     * Di hari target, kekurangan jam dipotong proporsional:
+     * uang makan ÷ jam target = nilai per jam, × jam yang kurang = potongan.
+     * Contoh: 30.000, target 12 jam, hadir 10 jam → 30.000 − (30.000 ÷ 12 × 2) = 25.000.
+     * Jam masuk/pulang yang belum diisi tidak dianggap kurang. Tidak ada pembulatan selain ke rupiah utuh.
      */
     public function amountFor(Tailor $tailor, CarbonInterface|string $date, string $status, ?string $clockIn, ?string $clockOut, ?TargetDay $targetDay): int
     {
@@ -106,22 +108,129 @@ class MealAllowancePolicy
             return 0;
         }
 
-        $tier = $this->tierFor($tailor, $date);
+        $amount = (int) $this->tierFor($tailor, $date)['amount'];
 
-        if ($targetDay && $this->missesTarget($targetDay, $clockIn, $clockOut)) {
-            return max(0, $tier['amount'] - $tier['target_deduction']);
+        return $targetDay ? max(0, $amount - $this->targetDeduction($amount, $targetDay, $clockIn, $clockOut)) : $amount;
+    }
+
+    /** Potongan uang makan karena jam kerja kurang dari jam target. */
+    public function targetDeduction(int $amount, TargetDay $targetDay, ?string $clockIn, ?string $clockOut): int
+    {
+        $targetMinutes = $this->minutesBetween($targetDay->startClock(), $targetDay->endClock());
+        $short = $this->shortMinutes($targetDay, $clockIn, $clockOut);
+
+        if ($targetMinutes <= 0 || $short <= 0) {
+            return 0;
         }
 
-        return $tier['amount'];
+        return (int) round($amount * min($short, $targetMinutes) / $targetMinutes);
+    }
+
+    /** Menit kerja yang kurang dari jam target (jam pulang − jam masuk dibanding jam selesai − jam mulai). */
+    public function shortMinutes(TargetDay $targetDay, ?string $clockIn, ?string $clockOut): int
+    {
+        if (blank($clockIn) || blank($clockOut)) {
+            return 0;
+        }
+
+        $target = $this->minutesBetween($targetDay->startClock(), $targetDay->endClock());
+        $worked = $this->minutesBetween(substr($clockIn, 0, 5), substr($clockOut, 0, 5));
+
+        return max(0, $target - $worked);
+    }
+
+    /**
+     * Rincian hitungan uang makan satu absensi, untuk slip gaji dan pemeriksaan HR.
+     *
+     * @return array{date: string, date_label: string, clock_in: ?string, clock_out: ?string, worked_label: ?string, working_hours: ?int, tenure_label: ?string, base_amount: int, target: ?array{start: string, end: string, hours_label: string}, short_minutes: int, short_label: ?string, deduction: int, amount: int, is_manual: bool, calculation: string}
+     */
+    public function breakdown(TailorAttendance $attendance, ?TargetDay $targetDay = null): array
+    {
+        $tailor = $attendance->tailor;
+        $base = (int) $this->tierFor($tailor, $attendance->date)['amount'];
+        $clockIn = $attendance->clock_in ? substr($attendance->clock_in, 0, 5) : null;
+        $clockOut = $attendance->clock_out ? substr($attendance->clock_out, 0, 5) : null;
+        $short = $targetDay ? $this->shortMinutes($targetDay, $clockIn, $clockOut) : 0;
+        $deduction = $targetDay ? $this->targetDeduction($base, $targetDay, $clockIn, $clockOut) : 0;
+        $expected = $attendance->status === 'present' ? max(0, $base - $deduction) : 0;
+        $amount = (int) $attendance->meal_allowance;
+        $isManual = $amount !== $expected;
+        $targetMinutes = $targetDay ? $this->minutesBetween($targetDay->startClock(), $targetDay->endClock()) : 0;
+
+        $calculation = match (true) {
+            $isManual => 'Diubah manual: '.$this->rupiah($amount).' (menurut aturan '.$this->rupiah($expected).')',
+            $short > 0 => $this->rupiah($base).' − ('.$this->rupiah($base).' ÷ '.$this->hoursLabel($targetMinutes).' × '.$this->hoursLabel($short).') = '.$this->rupiah($amount),
+            $targetDay !== null => $this->rupiah($base).' (hadir penuh hari target)',
+            default => $this->rupiah($base).' (uang makan masa kerja)',
+        };
+
+        return [
+            'date' => $attendance->date->toDateString(),
+            'date_label' => $attendance->date->translatedFormat('D, d M Y'),
+            'clock_in' => $clockIn,
+            'clock_out' => $clockOut,
+            'worked_label' => $clockIn && $clockOut ? $this->hoursLabel($this->minutesBetween($clockIn, $clockOut)) : null,
+            'working_hours' => $attendance->working_hours,
+            'tenure_label' => $tailor->joined_at ? $tailor->tenureLabel() : null,
+            'base_amount' => $base,
+            'target' => $targetDay ? ['start' => $targetDay->startClock(), 'end' => $targetDay->endClock(), 'hours_label' => $this->hoursLabel($targetMinutes)] : null,
+            'short_minutes' => $short,
+            'short_label' => $short > 0 ? $this->hoursLabel($short) : null,
+            'deduction' => $isManual ? max(0, $base - $amount) : $deduction,
+            'amount' => $amount,
+            'is_manual' => $isManual,
+            'calculation' => $calculation,
+        ];
+    }
+
+    private function hoursLabel(int $minutes): string
+    {
+        $hours = intdiv($minutes, 60);
+        $rest = $minutes % 60;
+
+        return $rest === 0 ? "{$hours} jam" : "{$hours} jam {$rest} menit";
+    }
+
+    private function rupiah(int $amount): string
+    {
+        return number_format($amount, 0, ',', '.');
     }
 
     public function missesTarget(TargetDay $targetDay, ?string $clockIn, ?string $clockOut): bool
     {
-        $clockIn = $clockIn ? substr($clockIn, 0, 5) : null;
-        $clockOut = $clockOut ? substr($clockOut, 0, 5) : null;
+        return $this->shortMinutes($targetDay, $clockIn, $clockOut) > 0;
+    }
 
-        return ($clockIn !== null && $clockIn > $targetDay->startClock())
-            || ($clockOut !== null && $clockOut < $targetDay->endClock());
+    private function minutesBetween(string $from, string $to): int
+    {
+        [$fh, $fm] = array_map('intval', explode(':', $from) + [0, 0]);
+        [$th, $tm] = array_map('intval', explode(':', $to) + [0, 0]);
+        $minutes = ($th * 60 + $tm) - ($fh * 60 + $fm);
+
+        return $minutes < 0 ? $minutes + 24 * 60 : $minutes;
+    }
+
+    /**
+     * Hari target untuk sekumpulan tanggal, dikunci "Y-m-d".
+     *
+     * @param  iterable<CarbonInterface>  $dates
+     * @return Collection<string, TargetDay>
+     */
+    public function targetDaysFor(iterable $dates): Collection
+    {
+        $dates = collect($dates)->map(fn (CarbonInterface $date): string => $date->toDateString())->unique();
+
+        if ($dates->isEmpty()) {
+            return collect();
+        }
+
+        return TargetDay::query()
+            ->whereDate('date', '>=', $dates->min())
+            ->whereDate('date', '<=', $dates->max())
+            ->get()
+            ->toBase()
+            ->keyBy(fn (TargetDay $day): string => $day->date->toDateString())
+            ->only($dates->all());
     }
 
     public function targetDayOn(CarbonInterface|string $date): ?TargetDay
@@ -146,11 +255,7 @@ class MealAllowancePolicy
             ->whereHas('tailor', fn ($query) => $query->where('type', TailorType::Internal->value))
             ->get();
 
-        /** @var Collection<string, TargetDay> $targetDays */
-        $targetDays = TargetDay::query()
-            ->whereIn('date', $attendances->map(fn (TailorAttendance $attendance): string => $attendance->date->toDateString())->unique()->values())
-            ->get()
-            ->keyBy(fn (TargetDay $day): string => $day->date->toDateString());
+        $targetDays = $this->targetDaysFor($attendances->map(fn (TailorAttendance $attendance) => $attendance->date));
 
         foreach ($attendances as $attendance) {
             $amount = $this->amountFor(
