@@ -13,7 +13,6 @@ use App\Presenters\PackingWorkOrderProgressPresenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Endpoint server-to-server untuk packingv2:
@@ -54,17 +53,21 @@ class PackingWorkOrderApiController extends Controller
 
     /**
      * DELETE /api/v1/packing/work-orders/{packingId}
-     * WO dinonaktifkan / dihapus di packingv2. Ditolak (409) kalau sudah mulai dikerjakan.
+     * WO dinonaktifkan / dihapus di packingv2. Yang sudah mulai dikerjakan tidak dihapus, hanya ditandai nonaktif.
      */
     public function destroy(int $packingId): JsonResponse
     {
-        try {
-            $deleted = $this->cancel->execute($packingId);
-        } catch (ValidationException $exception) {
-            return response()->json(['message' => collect($exception->errors())->flatten()->first()], 409);
-        }
+        $result = $this->cancel->execute($packingId);
 
-        return response()->json(['message' => $deleted ? 'WO dihapus dari OPSEW.' : 'WO tidak ada di OPSEW.', 'deleted' => $deleted]);
+        return response()->json([
+            'message' => match ($result) {
+                CancelPackingWorkOrderAction::DELETED => 'WO dihapus dari OPSEW.',
+                CancelPackingWorkOrderAction::HIDDEN => 'WO sudah mulai dikerjakan di OPSEW, jadi tidak dihapus — ditandai nonaktif di packing.',
+                default => 'WO tidak ada di OPSEW.',
+            },
+            'deleted' => $result === CancelPackingWorkOrderAction::DELETED,
+            'hidden' => $result === CancelPackingWorkOrderAction::HIDDEN,
+        ]);
     }
 
     /**

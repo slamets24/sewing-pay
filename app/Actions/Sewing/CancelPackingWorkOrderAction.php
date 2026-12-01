@@ -5,22 +5,28 @@ namespace App\Actions\Sewing;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 /**
- * WO Produksi dinonaktifkan / dihapus di packingv2: WO jahitnya ikut dihapus,
- * selama belum ada baris yang mulai dikerjakan (cutting, gudang, atau diambil penjahit).
+ * WO Produksi dinonaktifkan / dihapus di packingv2.
+ * - Belum ada baris yang mulai dikerjakan (cutting, gudang, atau diambil penjahit): WO jahitnya ikut dihapus.
+ * - Sudah mulai dikerjakan: tidak dihapus (barangnya nyata ada di gudang / penjahit), tapi ditandai
+ *   "nonaktif di packing" supaya keluar dari tab Semua / brand — jumlahnya sama lagi dengan daftar WO packing.
+ *   Kalau WO diaktifkan lagi di packing, packing mengirim ulang WO-nya dan tandanya hilang.
  */
 class CancelPackingWorkOrderAction
 {
+    public const DELETED = 'deleted';
+
+    public const HIDDEN = 'hidden';
+
+    public const MISSING = 'missing';
+
     /**
-     * @return bool false kalau WO memang tidak ada di OPSEW
-     *
-     * @throws ValidationException kalau WO sudah mulai dikerjakan
+     * @return self::DELETED|self::HIDDEN|self::MISSING
      */
-    public function execute(int $packingId): bool
+    public function execute(int $packingId): string
     {
-        return DB::transaction(function () use ($packingId): bool {
+        return DB::transaction(function () use ($packingId): string {
             $workOrder = WorkOrder::query()
                 ->with('items')
                 ->where('packing_production_order_id', $packingId)
@@ -28,20 +34,18 @@ class CancelPackingWorkOrderAction
                 ->first();
 
             if (! $workOrder) {
-                return false;
+                return self::MISSING;
             }
 
-            $started = $workOrder->items->filter(fn (WorkOrderItem $item) => $item->hasStarted());
+            if ($workOrder->items->contains(fn (WorkOrderItem $item) => $item->hasStarted())) {
+                $workOrder->forceFill(['packing_hidden_at' => $workOrder->packing_hidden_at ?? now()])->save();
 
-            if ($started->isNotEmpty()) {
-                throw ValidationException::withMessages([
-                    'work_order' => "WO {$workOrder->number} sudah mulai dikerjakan di OPSEW ({$started->count()} baris), jadi tidak dihapus.",
-                ]);
+                return self::HIDDEN;
             }
 
             $workOrder->delete();
 
-            return true;
+            return self::DELETED;
         });
     }
 }

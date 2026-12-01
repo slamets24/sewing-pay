@@ -14,7 +14,7 @@ use RuntimeException;
  */
 class PackingWorkOrderClient
 {
-    private const PER_PAGE = 50;
+    private const PER_PAGE = 100;
 
     private const MAX_PAGES = 20;
 
@@ -27,9 +27,13 @@ class PackingWorkOrderClient
      * WO Produksi yang dibuat dalam beberapa hari terakhir dan belum selesai di packing.
      * Tiap baris berisi `packing_production_order_id` plus isi yang sama dengan kiriman otomatis packingv2.
      *
+     * `$includeDone` ikut menyertakan WO yang sudah selesai di packing (dipakai untuk mencocokkan WO yang nonaktif).
+     *
      * @return Generator<int, array<string, mixed>>
+     *
+     * @throws RuntimeException kalau packing menolak, atau daftarnya lebih panjang dari yang bisa dibaca
      */
-    public function recent(int $days): Generator
+    public function recent(int $days, bool $includeDone = false): Generator
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('PACKINGV2_API_URL / PACKINGV2_API_KEY belum diisi.');
@@ -48,6 +52,7 @@ class PackingWorkOrderClient
                     'days' => $days,
                     'page' => $page,
                     'per_page' => self::PER_PAGE,
+                    'include_done' => $includeDone ? 1 : 0,
                 ]);
 
             if ($response->status() === 404) {
@@ -65,6 +70,12 @@ class PackingWorkOrderClient
             }
 
             $lastPage = (int) $response->json('meta.last_page', $page);
+
+            // Untuk pencocokan daftarnya harus lengkap; sebagian saja bisa salah menandai WO sebagai nonaktif.
+            if ($includeDone && $page === 1 && $lastPage > self::MAX_PAGES) {
+                throw new RuntimeException('Daftar WO packing terlalu panjang untuk dibaca sekaligus ('.$lastPage.' halaman).');
+            }
+
             $page++;
         } while ($page <= $lastPage && $page <= self::MAX_PAGES);
     }

@@ -22,6 +22,7 @@ class WorkOrder extends Model
         'source_text',
         'notes',
         'packing_synced_at',
+        'packing_hidden_at',
         'created_by',
     ];
 
@@ -33,6 +34,7 @@ class WorkOrder extends Model
             'is_opening_stock' => 'boolean',
             'packing_production_order_id' => 'integer',
             'packing_synced_at' => 'datetime',
+            'packing_hidden_at' => 'datetime',
         ];
     }
 

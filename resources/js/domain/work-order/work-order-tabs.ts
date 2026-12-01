@@ -2,8 +2,11 @@ import { NO_BRAND, normalizeBrand } from '@/domain/work-order/wa-report';
 import { daysUntil } from '@/lib/format';
 import type { WorkOrderSummary } from '@/types/sewing';
 
-/** "open" = Semua (yang masih berjalan), "done" = Selesai jahit, "brand:<nama>" = berjalan untuk satu brand. */
-export type WorkOrderTab = 'open' | 'done' | `brand:${string}`;
+/**
+ * "open" = Semua (yang masih berjalan), "done" = Selesai jahit, "brand:<nama>" = berjalan untuk satu brand,
+ * "hidden" = masih berjalan di OPSEW tapi sudah dinonaktifkan di packing (tidak ikut Semua / brand, sama seperti packing).
+ */
+export type WorkOrderTab = 'open' | 'done' | 'hidden' | `brand:${string}`;
 
 export type DueFilter = 'all' | 'overdue' | 'd3' | 'd7' | 'none';
 
@@ -35,6 +38,8 @@ const matchesDue = (workOrder: WorkOrderSummary, due: DueFilter): boolean => {
 const matchesTab = (workOrder: WorkOrderSummary, tab: WorkOrderTab): boolean => {
     if (tab === 'done') return workOrder.is_done;
     if (workOrder.is_done) return false;
+    if (tab === 'hidden') return Boolean(workOrder.packing_hidden);
+    if (workOrder.packing_hidden) return false;
     if (tab === 'open') return true;
 
     return brandsOfWorkOrder(workOrder).includes(tab.slice('brand:'.length));
@@ -60,9 +65,11 @@ const byDeadline = (a: WorkOrderSummary, b: WorkOrderSummary): number => {
 export class WorkOrderBoard {
     constructor(private readonly workOrders: WorkOrderSummary[]) {}
 
-    /** Tabs with counts: Semua (berjalan), one per brand that has running WOs (A–Z), Selesai. */
+    /** Tabs with counts: Semua (berjalan), one per brand that has running WOs (A–Z), Nonaktif di packing (if any), Selesai. */
     tabs(): { value: WorkOrderTab; label: string; count: number }[] {
-        const open = this.workOrders.filter((workOrder) => !workOrder.is_done);
+        const notDone = this.workOrders.filter((workOrder) => !workOrder.is_done);
+        const open = notDone.filter((workOrder) => !workOrder.packing_hidden);
+        const hiddenCount = notDone.length - open.length;
         const perBrand = new Map<string, number>();
 
         for (const workOrder of open) {
@@ -78,7 +85,8 @@ export class WorkOrderBoard {
             { value: 'open', label: 'Semua', count: open.length },
             // A single brand tab would just repeat "Semua".
             ...(brands.length > 1 ? brands.map(([name, count]) => ({ value: `brand:${name}` as WorkOrderTab, label: name, count })) : []),
-            { value: 'done', label: 'Selesai', count: this.workOrders.length - open.length },
+            ...(hiddenCount > 0 ? [{ value: 'hidden' as WorkOrderTab, label: 'Nonaktif di packing', count: hiddenCount }] : []),
+            { value: 'done', label: 'Selesai', count: this.workOrders.length - notDone.length },
         ];
     }
 

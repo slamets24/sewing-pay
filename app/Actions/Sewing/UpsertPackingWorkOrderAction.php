@@ -44,6 +44,8 @@ class UpsertPackingWorkOrderAction
                 'category' => $data['category'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'packing_synced_at' => now(),
+                // Dikirim lagi oleh packing = aktif lagi di sana.
+                'packing_hidden_at' => null,
             ]);
 
             $warnings = [];

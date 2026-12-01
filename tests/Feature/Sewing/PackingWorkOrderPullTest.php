@@ -143,4 +143,50 @@ class PackingWorkOrderPullTest extends TestCase
         $this->assertSame('print', Article::query()->where('packing_article_id', 41)->value('fabric_type'));
         $this->assertSame('polos', Article::query()->where('packing_article_id', 42)->value('fabric_type'));
     }
+
+    public function test_pull_marks_work_orders_gone_from_packing_as_hidden_and_restores_them(): void
+    {
+        $active = $this->readyItem(5)->workOrder;
+        $active->forceFill(['packing_production_order_id' => 1])->save();
+        $gone = $this->readyItem(5)->workOrder;
+        $gone->forceFill(['packing_production_order_id' => 2])->save();
+        $manual = $this->readyItem(5)->workOrder;
+
+        $list = [$this->packingOrder(1, $active->number)];
+        Http::fake(function ($request) use (&$list) {
+            return Http::response(['data' => $list, 'meta' => ['current_page' => 1, 'last_page' => 1]]);
+        });
+
+        $this->actingAs($this->warehouseAdmin())
+            ->post(route('work-orders.pull-packing'))
+            ->assertSessionHas('status', fn ($status) => str_contains($status, '1 WO nonaktif di packing') && str_contains($status, $gone->number));
+
+        $this->assertNull($active->fresh()->packing_hidden_at);
+        $this->assertNotNull($gone->fresh()->packing_hidden_at);
+        $this->assertNull($manual->fresh()->packing_hidden_at);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'include_done=1') && str_contains($request->url(), 'days=365'));
+
+        $this->actingAs($this->owner())->get(route('work-orders.index'))
+            ->assertInertia(fn ($page) => $page->where('workOrders', fn ($workOrders) => collect($workOrders)->firstWhere('id', $gone->id)['packing_hidden'] === true));
+
+        // Diaktifkan lagi di packing.
+        $list[] = $this->packingOrder(2, $gone->number);
+        $this->actingAs($this->warehouseAdmin())
+            ->post(route('work-orders.pull-packing'))
+            ->assertSessionHas('status', fn ($status) => str_contains($status, '1 WO aktif lagi di packing'));
+
+        $this->assertNull($gone->fresh()->packing_hidden_at);
+    }
+
+    public function test_empty_packing_list_hides_nothing(): void
+    {
+        $workOrder = $this->readyItem(5)->workOrder;
+        $workOrder->forceFill(['packing_production_order_id' => 3])->save();
+
+        Http::fake(['packing.test/*' => Http::response(['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1]])]);
+
+        $this->actingAs($this->warehouseAdmin())->post(route('work-orders.pull-packing'))->assertRedirect();
+
+        $this->assertNull($workOrder->fresh()->packing_hidden_at);
+    }
 }

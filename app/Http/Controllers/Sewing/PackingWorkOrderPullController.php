@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Sewing;
 
 use App\Actions\Sewing\PullPackingWorkOrdersAction;
+use App\Actions\Sewing\ReconcilePackingWorkOrdersAction;
 use App\Http\Controllers\Controller;
 use App\Services\Sewing\PackingWorkOrderClient;
 use Illuminate\Http\RedirectResponse;
@@ -13,7 +14,7 @@ use Throwable;
 /** Tombol "Tarik dari Packing" di Daftar WO: cadangan kalau kiriman otomatis packingv2 gagal. */
 class PackingWorkOrderPullController extends Controller
 {
-    public function __invoke(Request $request, PackingWorkOrderClient $client, PullPackingWorkOrdersAction $pull): RedirectResponse
+    public function __invoke(Request $request, PackingWorkOrderClient $client, PullPackingWorkOrdersAction $pull, ReconcilePackingWorkOrdersAction $reconcile): RedirectResponse
     {
         if (! $client->isConfigured()) {
             return Redirect::back()->with('error', 'Integrasi packingv2 belum diatur (PACKINGV2_API_URL / PACKINGV2_API_KEY).');
@@ -29,7 +30,37 @@ class PackingWorkOrderPullController extends Controller
             return Redirect::back()->with('error', 'Gagal menarik WO dari packing: '.$exception->getMessage());
         }
 
-        return Redirect::back()->with('status', $this->message($result));
+        // Sekalian samakan WO yang dinonaktifkan di packing, supaya jumlah di tab Semua sama dengan packing.
+        try {
+            $sync = $reconcile->execute();
+        } catch (Throwable $exception) {
+            report($exception);
+            $sync = null;
+        }
+
+        return Redirect::back()->with('status', $this->message($result).$this->reconcileMessage($sync));
+    }
+
+    /**
+     * @param  array{hidden: list<string>, restored: list<string>}|null  $sync
+     */
+    private function reconcileMessage(?array $sync): string
+    {
+        if ($sync === null) {
+            return ' Cek WO nonaktif di packing gagal, coba lagi nanti.';
+        }
+
+        $parts = [];
+
+        if ($sync['hidden'] !== []) {
+            $parts[] = count($sync['hidden']).' WO nonaktif di packing dipindah ke tab "Nonaktif di packing" ('.implode(', ', array_slice($sync['hidden'], 0, 5)).(count($sync['hidden']) > 5 ? ', …' : '').')';
+        }
+
+        if ($sync['restored'] !== []) {
+            $parts[] = count($sync['restored']).' WO aktif lagi di packing ('.implode(', ', array_slice($sync['restored'], 0, 5)).(count($sync['restored']) > 5 ? ', …' : '').')';
+        }
+
+        return $parts === [] ? '' : ' '.implode(' · ', $parts).'.';
     }
 
     /**

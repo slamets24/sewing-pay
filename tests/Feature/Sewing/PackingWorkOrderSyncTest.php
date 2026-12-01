@@ -52,7 +52,7 @@ class PackingWorkOrderSyncTest extends TestCase
         ];
     }
 
-    private function put(int $packingId, array $payload)
+    private function putWorkOrder(int $packingId, array $payload)
     {
         return $this->withHeaders(['X-Api-Key' => self::KEY])->putJson("/api/v1/packing/work-orders/{$packingId}", $payload);
     }
@@ -64,9 +64,9 @@ class PackingWorkOrderSyncTest extends TestCase
 
     public function test_changes_in_packing_update_the_existing_work_order(): void
     {
-        $this->put(7, $this->payload('WO LOKA - 7', [[71, 'Hitam', 10], [72, 'Navy', 5], [73, 'Putih', 4]]))->assertCreated();
+        $this->putWorkOrder(7, $this->payload('WO LOKA - 7', [[71, 'Hitam', 10], [72, 'Navy', 5], [73, 'Putih', 4]]))->assertCreated();
 
-        $this->put(7, $this->payload('WO LOKA - 7 REV', [[71, 'Hitam', 12], [72, 'Navy', 3], [74, 'Mocca', 6]], 'Makloon'))
+        $this->putWorkOrder(7, $this->payload('WO LOKA - 7 REV', [[71, 'Hitam', 12], [72, 'Navy', 3], [74, 'Mocca', 6]], 'Makloon'))
             ->assertOk()
             ->assertJsonPath('message', 'WO di OPSEW diperbarui.')
             ->assertJsonPath('warnings', []);
@@ -83,10 +83,10 @@ class PackingWorkOrderSyncTest extends TestCase
 
     public function test_quantity_is_not_lowered_below_work_already_started(): void
     {
-        $this->put(8, $this->payload('WO LOKA - 8', [[81, 'Hitam', 10]]))->assertCreated();
+        $this->putWorkOrder(8, $this->payload('WO LOKA - 8', [[81, 'Hitam', 10]]))->assertCreated();
         $this->line(81)->update(['cutting_qty' => 6]);
 
-        $this->put(8, $this->payload('WO LOKA - 8', [[81, 'Hitam', 4]]))
+        $this->putWorkOrder(8, $this->payload('WO LOKA - 8', [[81, 'Hitam', 4]]))
             ->assertOk()
             ->assertJsonPath('warnings.0', 'Marina Hitam · L: qty packing 4, tapi di OPSEW 6 pcs sudah berjalan, jadi qty dibuat 6.');
 
@@ -95,10 +95,10 @@ class PackingWorkOrderSyncTest extends TestCase
 
     public function test_line_already_started_is_kept_when_removed_in_packing(): void
     {
-        $this->put(9, $this->payload('WO LOKA - 9', [[91, 'Hitam', 5], [92, 'Navy', 5]]))->assertCreated();
+        $this->putWorkOrder(9, $this->payload('WO LOKA - 9', [[91, 'Hitam', 5], [92, 'Navy', 5]]))->assertCreated();
         $this->line(92)->update(['cutting_qty' => 5, 'received_qty' => 5]);
 
-        $this->put(9, $this->payload('WO LOKA - 9', [[91, 'Hitam', 5]]))
+        $this->putWorkOrder(9, $this->payload('WO LOKA - 9', [[91, 'Hitam', 5]]))
             ->assertOk()
             ->assertJsonPath('warnings.0', 'Marina Navy · L dihapus di packing, tapi di OPSEW sudah mulai dikerjakan, jadi barisnya tetap ada.');
 
@@ -107,9 +107,9 @@ class PackingWorkOrderSyncTest extends TestCase
 
     public function test_polos_line_keeps_cutting_qty_in_step_with_planned_qty(): void
     {
-        $this->put(10, $this->payload('WO LOKA - 10', [[101, 'Hitam', 4, 'polos']]))->assertCreated();
+        $this->putWorkOrder(10, $this->payload('WO LOKA - 10', [[101, 'Hitam', 4, 'polos']]))->assertCreated();
 
-        $this->put(10, $this->payload('WO LOKA - 10', [[101, 'Hitam', 9, 'polos']]))->assertOk();
+        $this->putWorkOrder(10, $this->payload('WO LOKA - 10', [[101, 'Hitam', 9, 'polos']]))->assertOk();
 
         $this->assertSame(9, $this->line(101)->planned_qty);
         $this->assertSame(9, $this->line(101)->cutting_qty);
@@ -117,7 +117,7 @@ class PackingWorkOrderSyncTest extends TestCase
 
     public function test_work_order_not_started_is_deleted_when_deactivated_in_packing(): void
     {
-        $this->put(11, $this->payload('WO LOKA - 11', [[111, 'Hitam', 5]]))->assertCreated();
+        $this->putWorkOrder(11, $this->payload('WO LOKA - 11', [[111, 'Hitam', 5]]))->assertCreated();
 
         $this->withHeaders(['X-Api-Key' => self::KEY])
             ->deleteJson('/api/v1/packing/work-orders/11')
@@ -132,22 +132,28 @@ class PackingWorkOrderSyncTest extends TestCase
             ->assertJsonPath('deleted', false);
     }
 
-    public function test_work_order_already_started_is_not_deleted(): void
+    public function test_work_order_already_started_is_kept_but_marked_hidden_until_packing_sends_it_again(): void
     {
-        $this->put(12, $this->payload('WO LOKA - 12', [[121, 'Hitam', 5]]))->assertCreated();
+        $this->putWorkOrder(12, $this->payload('WO LOKA - 12', [[121, 'Hitam', 5]]))->assertCreated();
         $this->line(121)->update(['cutting_qty' => 5, 'received_qty' => 2]);
 
         $this->withHeaders(['X-Api-Key' => self::KEY])
             ->deleteJson('/api/v1/packing/work-orders/12')
-            ->assertStatus(409)
-            ->assertJsonPath('message', 'WO WO LOKA - 12 sudah mulai dikerjakan di OPSEW (1 baris), jadi tidak dihapus.');
+            ->assertOk()
+            ->assertJsonPath('deleted', false)
+            ->assertJsonPath('hidden', true);
 
-        $this->assertTrue(WorkOrder::query()->where('packing_production_order_id', 12)->exists());
+        $workOrder = WorkOrder::query()->where('packing_production_order_id', 12)->sole();
+        $this->assertNotNull($workOrder->packing_hidden_at);
+
+        // Diaktifkan lagi di packing: packing mengirim ulang WO-nya.
+        $this->putWorkOrder(12, $this->payload('WO LOKA - 12', [[121, 'Hitam', 5]]))->assertOk();
+        $this->assertNull($workOrder->fresh()->packing_hidden_at);
     }
 
     public function test_article_name_and_fabric_type_follow_packing(): void
     {
-        $this->put(13, $this->payload('WO LOKA - 13', [[131, 'Hitam', 5, 'print'], [132, 'Navy', 4, 'print']]))->assertCreated();
+        $this->putWorkOrder(13, $this->payload('WO LOKA - 13', [[131, 'Hitam', 5, 'print'], [132, 'Navy', 4, 'print']]))->assertCreated();
         $this->line(132)->update(['cutting_qty' => 4]);
 
         $this->withHeaders(['X-Api-Key' => self::KEY])

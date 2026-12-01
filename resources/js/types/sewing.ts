@@ -52,6 +52,8 @@ export type WorkOrderSummary = {
     due_at: string | null;
     is_opening_stock: boolean;
     from_packing?: boolean;
+    /** Dinonaktifkan / dihapus di packingv2, tapi di OPSEW sudah mulai dikerjakan (jadi tidak dihapus). */
+    packing_hidden?: boolean;
     is_overdue: boolean;
     /** Per nama artikel (dengan brand-nya): rencana, di gudang, dan di penjahit. Untuk laporan WA. */
     article_lines?: { name: string; brand?: string | null; processes?: string[]; qty: number; warehouse_qty: number; sewing_qty: number }[];

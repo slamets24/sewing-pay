@@ -2,6 +2,7 @@
 
 use App\Actions\Sewing\ApplyArticleRateAction;
 use App\Actions\Sewing\PullPackingWorkOrdersAction;
+use App\Actions\Sewing\ReconcilePackingWorkOrdersAction;
 use App\Models\Article;
 use App\Support\Access\AbilityAudit;
 use Illuminate\Foundation\Inspiring;
@@ -25,7 +26,7 @@ Artisan::command('sewing:apply-article-rates', function (ApplyArticleRateAction 
     $this->info("Selesai. {$total} pcs pekerjaan belum dibayar yang masih Rp0 sekarang ikut tarif artikelnya.");
 })->purpose('Isi tarif untuk ambilan/setoran belum dibayar yang masih Rp0 (mis. artikel packingv2 yang dulu belum bertarif)');
 
-Artisan::command('sewing:pull-packing-work-orders {--days=30 : Ambil WO packing yang dibuat dalam N hari terakhir}', function (PullPackingWorkOrdersAction $pull) {
+Artisan::command('sewing:pull-packing-work-orders {--days=30 : Ambil WO packing yang dibuat dalam N hari terakhir}', function (PullPackingWorkOrdersAction $pull, ReconcilePackingWorkOrdersAction $reconcile) {
     $result = $pull->execute(max(1, min(365, (int) $this->option('days'))));
 
     foreach ($result['created'] as $number) {
@@ -33,6 +34,16 @@ Artisan::command('sewing:pull-packing-work-orders {--days=30 : Ambil WO packing 
     }
 
     $this->info(count($result['created'])." WO baru, {$result['existing']} sudah ada, ".count($result['skipped']).' dilewati.');
+
+    $sync = $reconcile->execute();
+
+    foreach ($sync['hidden'] as $number) {
+        $this->line("Nonaktif di packing: {$number}");
+    }
+
+    foreach ($sync['restored'] as $number) {
+        $this->line("Aktif lagi di packing: {$number}");
+    }
 })->purpose('Tarik WO Produksi dari packingv2 yang belum ada di OPSEW (cadangan kiriman otomatis)');
 
 Artisan::command('abilities:audit', function (AbilityAudit $audit) {

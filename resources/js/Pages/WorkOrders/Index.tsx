@@ -71,7 +71,7 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
     );
 
     const dueLabelText = due === 'all' ? '' : ` (${DUE_FILTERS.find((option) => option.value === due)?.label.toLowerCase()})`;
-    const reportTitle = (tab === 'done' ? 'Laporan WO selesai jahit' : 'Laporan WO berjalan') + dueLabelText;
+    const reportTitle = (tab === 'done' ? 'Laporan WO selesai jahit' : tab === 'hidden' ? 'Laporan WO nonaktif di packing' : 'Laporan WO berjalan') + dueLabelText;
 
     return (
         <AppLayout title="Work order">
@@ -181,6 +181,13 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
                 </div>
             </Card>
 
+            {tab === 'hidden' && (
+                <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    WO ini sudah <b>dinonaktifkan / dihapus di packing</b>, tapi di OPSEW sudah mulai dikerjakan, jadi tidak dihapus dan tidak dihitung di tab
+                    Semua. Barang yang ada tetap bisa disetor seperti biasa. Kalau WO diaktifkan lagi di packing, otomatis kembali ke Semua.
+                </p>
+            )}
+
             {workOrders.length === 0 ? (
                 <EmptyState className="bg-card py-10 text-base">
                     {due !== 'all'
@@ -194,7 +201,8 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
                         </Button>
                     ) : (
                         canManage &&
-                        tab !== 'done' && (
+                        tab !== 'done' &&
+                        tab !== 'hidden' && (
                             <Button asChild>
                                 <Link href={route('work-orders.create')}>
                                     <Plus />

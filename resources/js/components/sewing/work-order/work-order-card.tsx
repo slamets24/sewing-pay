@@ -40,6 +40,7 @@ export function WorkOrderCard({ workOrder, compact = false }: { workOrder: WorkO
                         )
                     )}
                     {workOrder.is_opening_stock && <ToneBadge tone="ready">Stok awal</ToneBadge>}
+                    {workOrder.packing_hidden && <ToneBadge tone="revision">Nonaktif di packing</ToneBadge>}
                     {workOrder.from_packing && <ToneBadge tone="shipped">Dari Packing</ToneBadge>}
                 </div>
 
