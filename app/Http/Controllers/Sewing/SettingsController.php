@@ -30,6 +30,7 @@ class SettingsController extends Controller
         return Inertia::render('Settings/Index', [
             'meal' => $this->mealPolicy->settings(),
             'workHours' => $this->settings->workHours(),
+            'payoutPeriodDays' => $this->settings->payoutPeriodDays(),
             'benchmark' => $this->settings->benchmark(),
             'benchmarkMethods' => collect(OpsewSettings::BENCHMARK_METHODS)->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values(),
             'roundingOptions' => OpsewSettings::ROUNDING_OPTIONS,
@@ -139,6 +140,18 @@ class SettingsController extends Controller
         $count = $benchmark->resyncAll(refreshDailyRates: true);
 
         return back()->with('status', "Saran tarif {$count} artikel dihitung ulang dengan standar harian terbaru (tarif resmi tidak berubah).");
+    }
+
+    /** Lama satu periode gajian (dipakai sebagai usulan rentang saat membuat pencairan). */
+    public function updatePayoutPeriod(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'days' => ['required', 'integer', 'min:1', 'max:62'],
+        ]);
+
+        $this->settings->savePayoutPeriodDays((int) $validated['days'], $request->user()->id);
+
+        return back()->with('status', "Periode gajian disimpan: {$validated['days']} hari.");
     }
 
     public function updateSlipMessage(Request $request): RedirectResponse

@@ -46,7 +46,7 @@ class GeneratePayoutAction
      * Tarik absensi penjahit dari HR sampai tanggal batas (dasar uang makan). Dipanggil di luar transaksi database.
      * Kalau HR tidak bisa dihubungi, slip tetap dihitung dari absensi yang ada di OPSEW.
      */
-    public function pullHrAttendances(CarbonInterface $cutoff): void
+    public function pullHrAttendances(CarbonInterface $cutoff, ?CarbonInterface $periodStart = null): void
     {
         $this->warnings = [];
 
@@ -56,7 +56,7 @@ class GeneratePayoutAction
 
         try {
             $this->pullHrAttendances->execute(
-                $cutoff->copy()->subDays(self::HR_ATTENDANCE_LOOKBACK_DAYS)->toDateString(),
+                ($periodStart ?? $cutoff->copy()->subDays(self::HR_ATTENDANCE_LOOKBACK_DAYS))->toDateString(),
                 $cutoff->toDateString(),
             );
         } catch (\Throwable $exception) {
@@ -70,7 +70,7 @@ class GeneratePayoutAction
     public function execute(Payout $payout, bool $pullHr = true): Payout
     {
         if ($pullHr) {
-            $this->pullHrAttendances($payout->cutoff_date);
+            $this->pullHrAttendances($payout->cutoff_date, $payout->period_start);
         }
 
         return DB::transaction(function () use ($payout) {
@@ -92,9 +92,11 @@ class GeneratePayoutAction
             $payout->slips()->delete();
 
             $cutoff = $payout->cutoff_date->copy()->endOfDay();
-            $deliveries = $this->unpaidDeliveries($cutoff)->groupBy('tailor_id');
-            $revisions = $this->unpaidRevisions($cutoff)->groupBy('tailor_id');
-            $attendances = $this->unpaidAttendances($cutoff)->groupBy('tailor_id');
+            // Tanggal mulai kosong (pencairan lama) = semua yang belum dibayar sampai tanggal batas.
+            $start = $payout->period_start?->copy()->startOfDay();
+            $deliveries = $this->unpaidDeliveries($cutoff, $start)->groupBy('tailor_id');
+            $revisions = $this->unpaidRevisions($cutoff, $start)->groupBy('tailor_id');
+            $attendances = $this->unpaidAttendances($cutoff, $start)->groupBy('tailor_id');
 
             $totals = ['tailors' => 0, 'qty' => 0, 'amount' => 0];
 
@@ -132,12 +134,13 @@ class GeneratePayoutAction
     /**
      * @return Collection<int, SewingDelivery>
      */
-    private function unpaidDeliveries($cutoff): Collection
+    private function unpaidDeliveries(CarbonInterface $cutoff, ?CarbonInterface $start = null): Collection
     {
         return SewingDelivery::query()
             ->with('workOrderItem.article')
             ->where('is_payable', true)
             ->where('delivered_at', '<=', $cutoff)
+            ->when($start, fn ($query) => $query->where('delivered_at', '>=', $start))
             ->whereDoesntHave('slipLine')
             ->whereHas('tailor', fn ($q) => $q->where('type', TailorType::Internal->value))
             ->orderBy('delivered_at')
@@ -147,7 +150,7 @@ class GeneratePayoutAction
     /**
      * @return Collection<int, Revision>
      */
-    private function unpaidRevisions($cutoff): Collection
+    private function unpaidRevisions(CarbonInterface $cutoff, ?CarbonInterface $start = null): Collection
     {
         return Revision::query()
             ->with('workOrderItem.article')
@@ -155,6 +158,7 @@ class GeneratePayoutAction
             ->where('status', RevisionStatus::Done->value)
             ->where('subtotal', '>', 0)
             ->where('completed_at', '<=', $cutoff)
+            ->when($start, fn ($query) => $query->where('completed_at', '>=', $start))
             ->whereDoesntHave('slipLine')
             ->whereHas('tailor', fn ($q) => $q->where('type', TailorType::Internal->value))
             ->orderBy('completed_at')
@@ -164,12 +168,13 @@ class GeneratePayoutAction
     /**
      * @return Collection<int, TailorAttendance>
      */
-    private function unpaidAttendances($cutoff): Collection
+    private function unpaidAttendances(CarbonInterface $cutoff, ?CarbonInterface $start = null): Collection
     {
         return TailorAttendance::query()
             ->where('status', 'present')
             ->where('meal_allowance', '>', 0)
-            ->where('date', '<=', $cutoff->toDateString())
+            ->whereDate('date', '<=', $cutoff->toDateString())
+            ->when($start, fn ($query) => $query->whereDate('date', '>=', $start->toDateString()))
             ->whereDoesntHave('slipLine')
             ->whereHas('tailor', fn ($q) => $q->where('type', TailorType::Internal->value))
             ->orderBy('date')

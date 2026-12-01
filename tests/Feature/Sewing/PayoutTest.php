@@ -13,6 +13,7 @@ use App\Models\Revision;
 use App\Models\SewingDelivery;
 use App\Models\Tailor;
 use App\Models\TailorAttendance;
+use App\Services\Sewing\OpsewSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -201,5 +202,41 @@ class PayoutTest extends TestCase
         $mealLines = $slip->lines()->where('type', 'meal_allowance')->get();
         $this->assertCount(2, $mealLines);
         $this->assertSame(65000, (int) $mealLines->sum('subtotal'));
+    }
+
+    public function test_payout_covers_only_the_chosen_date_range_and_suggests_the_next_one(): void
+    {
+        $owner = $this->owner();
+        $siti = $this->tailor(name: 'Bu Siti');
+
+        $this->delivered($siti, 2, '2026-10-03 10:00');
+        $this->delivered($siti, 3, '2026-10-12 10:00');
+        $this->delivered($siti, 4, '2026-10-20 10:00');
+
+        $this->actingAs($owner)
+            ->post(route('payouts.store'), ['period_start' => '2026-10-20', 'cutoff_date' => '2026-10-10'])
+            ->assertSessionHasErrors('period_start');
+
+        $this->actingAs($owner)
+            ->post(route('payouts.store'), ['period_start' => '2026-10-05', 'cutoff_date' => '2026-10-18'])
+            ->assertSessionHasNoErrors();
+
+        $payout = Payout::query()->sole();
+        $this->assertSame('2026-10-05', $payout->period_start->toDateString());
+        $this->assertSame(3, $payout->slips()->sole()->qty);
+        $this->assertStringEndsWith('18 '.$payout->cutoff_date->translatedFormat('M Y'), $payout->periodLabel());
+        $this->assertStringStartsWith('05 – ', $payout->periodLabel());
+
+        $this->actingAs($owner)
+            ->get(route('payouts.index'))
+            ->assertInertia(fn ($page) => $page
+                ->where('payouts.0.period_start', '2026-10-05')
+                ->where('nextPeriod', ['start' => '2026-10-19', 'end' => '2026-11-01', 'days' => 14])
+                ->where('oldestUnpaidDate', '2026-10-03'));
+
+        app(OpsewSettings::class)->savePayoutPeriodDays(7, $owner->id);
+        $this->actingAs($owner)
+            ->get(route('payouts.index'))
+            ->assertInertia(fn ($page) => $page->where('nextPeriod.end', '2026-10-25'));
     }
 }

@@ -190,4 +190,15 @@ class SettingsTest extends TestCase
             ->put(route('roles.matrix'), ['roles' => [$gudang->id => []]])
             ->assertForbidden();
     }
+
+    public function test_payout_period_length_is_saved(): void
+    {
+        $owner = $this->owner();
+
+        $this->actingAs($owner)->put(route('settings.payout-period'), ['days' => 0])->assertSessionHasErrors('days');
+        $this->actingAs($owner)->put(route('settings.payout-period'), ['days' => 15])->assertSessionHasNoErrors();
+
+        $this->assertSame(15, $this->settings()->payoutPeriodDays());
+        $this->actingAs($owner)->get(route('settings.index'))->assertInertia(fn ($page) => $page->where('payoutPeriodDays', 15));
+    }
 }

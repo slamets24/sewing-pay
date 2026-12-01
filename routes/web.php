@@ -178,6 +178,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/pengaturan/patokan-tarif', [SettingsController::class, 'updateBenchmark'])->name('settings.benchmark')->middleware('can:'.Ability::SettingsManage->value);
     Route::post('/pengaturan/patokan-tarif/hitung-ulang', [SettingsController::class, 'recalculateBenchmarks'])->name('settings.benchmark.recalculate')->middleware('can:'.Ability::SettingsManage->value);
     Route::put('/pengaturan/pesan-slip', [SettingsController::class, 'updateSlipMessage'])->name('settings.slip-message')->middleware('can:'.Ability::SettingsManage->value);
+    Route::put('/pengaturan/periode-gajian', [SettingsController::class, 'updatePayoutPeriod'])->name('settings.payout-period')->middleware('can:'.Ability::SettingsManage->value);
 });
 
 require __DIR__.'/auth.php';

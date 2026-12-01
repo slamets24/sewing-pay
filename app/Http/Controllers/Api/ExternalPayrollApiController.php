@@ -49,6 +49,7 @@ class ExternalPayrollApiController extends Controller
                 return [
                     'id' => $slip->id,
                     'invoice_number' => $slip->invoice_number,
+                    'period_start' => $slip->payout->period_start?->toDateString(),
                     'cutoff_date' => $slip->payout->cutoff_date->toDateString(),
                     'paid_at' => $slip->paid_at?->toDateString(),
                     'status' => $slip->status->value,

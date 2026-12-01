@@ -39,7 +39,7 @@ export default function PayoutShow({ payout, slips }: PayoutShowProps) {
                     </Button>
                 }
             >
-                Tanggal batas <span className="font-semibold text-foreground">{formatDate(payout.cutoff_date)}</span>
+                Periode <span className="font-semibold text-foreground">{payout.period_label ?? `s.d. ${formatDate(payout.cutoff_date)}`}</span>
                 {payout.generated_at && <> · dihitung {formatDateTime(payout.generated_at)}</>}
             </PageIntro>
 

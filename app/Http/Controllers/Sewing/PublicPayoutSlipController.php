@@ -23,6 +23,7 @@ class PublicPayoutSlipController extends Controller
                 ...$presenter->slip($slip),
                 'payout_code' => $slip->payout->code,
                 'cutoff_date' => $slip->payout->cutoff_date->toDateString(),
+                'period_label' => $slip->payout->periodLabel(),
             ],
         ]);
     }

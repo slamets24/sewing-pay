@@ -19,7 +19,9 @@ class PayoutPresenter
         return [
             'id' => $payout->id,
             'code' => $payout->code,
+            'period_start' => $payout->period_start?->toDateString(),
             'cutoff_date' => $payout->cutoff_date->toDateString(),
+            'period_label' => $payout->periodLabel(),
             'status' => $payout->status->value,
             'status_label' => $payout->status->label(),
             'is_draft' => $payout->isDraft(),

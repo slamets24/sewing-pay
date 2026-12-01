@@ -19,6 +19,11 @@ class OpsewSettings
 
     public const SLIP_MESSAGE_KEY = 'slip_message';
 
+    public const PAYOUT_PERIOD_KEY = 'payout_period';
+
+    /** Lama satu periode gajian (hari), bawaan 2 minggu. */
+    public const DEFAULT_PAYOUT_PERIOD_DAYS = 14;
+
     /** Metode hitung saran tarif dari rata-rata tiap sample (warna/pcs). */
     public const BENCHMARK_METHODS = [
         'three_points' => 'Rata-rata tercepat, sedang, dan terlambat',
@@ -32,6 +37,7 @@ class OpsewSettings
         '{nama}' => 'Nama penjahit',
         '{kode}' => 'Kode pencairan',
         '{tanggal}' => 'Tanggal potong (s.d.)',
+        '{periode}' => 'Periode gaji (dari – sampai)',
         '{qty}' => 'Total pcs dijahit',
         '{total}' => 'Total diterima (Rp)',
         '{link}' => 'Link slip gaji',
@@ -159,6 +165,18 @@ class OpsewSettings
     public function saveBenchmark(array $value, ?int $userId = null): void
     {
         $this->store(self::BENCHMARK_KEY, $value, $userId);
+    }
+
+    public function payoutPeriodDays(): int
+    {
+        $days = (int) ($this->stored(self::PAYOUT_PERIOD_KEY)['days'] ?? self::DEFAULT_PAYOUT_PERIOD_DAYS);
+
+        return $days > 0 ? $days : self::DEFAULT_PAYOUT_PERIOD_DAYS;
+    }
+
+    public function savePayoutPeriodDays(int $days, ?int $userId = null): void
+    {
+        $this->store(self::PAYOUT_PERIOD_KEY, ['days' => $days], $userId);
     }
 
     public function slipMessageTemplate(): string

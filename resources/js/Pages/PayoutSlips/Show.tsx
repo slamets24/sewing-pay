@@ -12,7 +12,7 @@ import { Printer } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type PublicSlipProps = {
-    slip: PayoutSlipRecord & { payout_code: string; cutoff_date: string };
+    slip: PayoutSlipRecord & { payout_code: string; cutoff_date: string; period_label?: string };
 };
 
 /** Public slip a tailor opens from WhatsApp: no login, readable on a phone, prints cleanly on A4. */
@@ -44,7 +44,7 @@ export default function PublicPayoutSlip({ slip }: PublicSlipProps) {
                                     {slip.tailor_code && <span className="text-steel-muted"> · {slip.tailor_code}</span>}
                                 </HeaderItem>
                                 <HeaderItem label="Pencairan">
-                                    {joinMeta(slip.payout_code, `s.d. ${formatDate(slip.cutoff_date)}`)}
+                                    {joinMeta(slip.payout_code, slip.period_label ?? `s.d. ${formatDate(slip.cutoff_date)}`)}
                                 </HeaderItem>
                                 {slip.paid_at && <HeaderItem label="Dibayar">{formatDateTime(slip.paid_at)}</HeaderItem>}
                             </dl>

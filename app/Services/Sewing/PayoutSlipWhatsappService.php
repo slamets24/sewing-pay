@@ -21,6 +21,7 @@ class PayoutSlipWhatsappService
             'nama' => $slip->tailor->name,
             'kode' => $slip->payout->code,
             'tanggal' => $slip->payout->cutoff_date->format('d/m/Y'),
+            'periode' => $slip->payout->periodLabel(),
             'qty' => $slip->qty,
             'total' => number_format($slip->net_amount, 0, ',', '.'),
             'link' => $this->publicUrl($slip),

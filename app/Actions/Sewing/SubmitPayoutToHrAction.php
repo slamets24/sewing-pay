@@ -80,6 +80,7 @@ class SubmitPayoutToHrAction
         return [
             'opsew_payout_id' => $payout->id,
             'code' => $payout->code,
+            'period_start' => $payout->period_start?->toDateString(),
             'cutoff_date' => $payout->cutoff_date->toDateString(),
             'notes' => $payout->notes,
             'submitted_by' => $submittedBy,

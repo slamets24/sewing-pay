@@ -29,7 +29,9 @@ class WorkOrderController extends Controller
 
     public function index(Request $request, PackingWorkOrderClient $packing): Response
     {
-        $status = in_array($request->query('status'), ['open', 'done', 'all'], true) ? $request->query('status') : 'open';
+        // Tabs (Semua / per brand / Selesai) and the deadline filter work in the browser, so every tab has its count;
+        // `status` only picks the tab that opens first.
+        $status = $request->query('status') === 'done' ? 'done' : 'open';
         $search = trim((string) $request->query('search'));
 
         $workOrders = WorkOrder::query()
@@ -40,13 +42,7 @@ class WorkOrderController extends Controller
             ->latest('ordered_at')
             ->latest('id')
             ->limit(300)
-            ->get()
-            ->filter(fn (WorkOrder $workOrder) => match ($status) {
-                'open' => ! $workOrder->isDone(),
-                'done' => $workOrder->isDone(),
-                default => true,
-            })
-            ->values();
+            ->get();
 
         return Inertia::render('WorkOrders/Index', [
             'filters' => ['status' => $status, 'search' => $search],

@@ -21,6 +21,7 @@ class Payout extends Model
 
     protected $fillable = [
         'code',
+        'period_start',
         'cutoff_date',
         'status',
         'hr_status',
@@ -40,6 +41,7 @@ class Payout extends Model
     protected function casts(): array
     {
         return [
+            'period_start' => 'date',
             'cutoff_date' => 'date',
             'status' => PayoutStatus::class,
             'total_tailors' => 'integer',
@@ -50,6 +52,25 @@ class Payout extends Model
             'hr_submitted_at' => 'datetime',
             'hr_decided_at' => 'datetime',
         ];
+    }
+
+    /** "8 – 21 Nov 2026", atau "s.d. 21 Nov 2026" untuk pencairan lama tanpa tanggal mulai. */
+    public function periodLabel(): string
+    {
+        $end = $this->cutoff_date;
+        $start = $this->period_start;
+
+        if ($start === null) {
+            return 's.d. '.$end->translatedFormat('d M Y');
+        }
+
+        $startFormat = match (true) {
+            $start->isSameMonth($end) => 'd',
+            $start->isSameYear($end) => 'd M',
+            default => 'd M Y',
+        };
+
+        return $start->translatedFormat($startFormat).' – '.$end->translatedFormat('d M Y');
     }
 
     public function slips(): HasMany

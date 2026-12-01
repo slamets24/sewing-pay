@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { formatIdr } from '@/lib/format';
 import { Head, router } from '@inertiajs/react';
-import { Calculator, Clock, MessageSquareText, Plus, RefreshCw, RotateCcw, Save, Trash2, UtensilsCrossed } from 'lucide-react';
+import { Calculator, CalendarRange, Clock, MessageSquareText, Plus, RefreshCw, RotateCcw, Save, Trash2, UtensilsCrossed } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -34,6 +34,7 @@ type Placeholder = { token: string; label: string };
 type SettingsProps = {
     meal: MealSettings;
     workHours: WorkHours;
+    payoutPeriodDays: number;
     benchmark: BenchmarkRules;
     benchmarkMethods: Option[];
     roundingOptions: number[];
@@ -63,7 +64,16 @@ function UpdatedAt({ value }: { value?: string | null }) {
 }
 
 /** Halaman Pengaturan: aturan yang sering berganti, diubah admin sendiri tanpa ubah kode. */
-export default function SettingsIndex({ meal, workHours, benchmark, benchmarkMethods, roundingOptions, slipMessage, updatedAt }: SettingsProps) {
+export default function SettingsIndex({
+    meal,
+    workHours,
+    payoutPeriodDays,
+    benchmark,
+    benchmarkMethods,
+    roundingOptions,
+    slipMessage,
+    updatedAt,
+}: SettingsProps) {
     return (
         <AppLayout title="Pengaturan" shortTitle="Pengaturan">
             <Head title="Pengaturan" />
@@ -73,6 +83,7 @@ export default function SettingsIndex({ meal, workHours, benchmark, benchmarkMet
             <div className="flex flex-col gap-5">
                 <MealSettingsSection settings={meal} updatedAt={updatedAt.meal_allowance} />
                 <WorkHoursSection settings={workHours} updatedAt={updatedAt.work_hours} />
+                <PayoutPeriodSection days={payoutPeriodDays} updatedAt={updatedAt.payout_period} />
                 <BenchmarkSection
                     rules={benchmark}
                     methods={benchmarkMethods}
@@ -156,7 +167,8 @@ function MealSettingsSection({ settings, updatedAt }: { settings: MealSettings; 
                                         />
                                     </td>
                                     <td className="px-3 py-2 text-xs whitespace-nowrap text-muted-foreground tabular">
-                                        {formatIdr(tier.amount)} − ({formatIdr(tier.amount)} ÷ 12 × 2) = {formatIdr(tier.amount - Math.round((tier.amount * 2) / 12))}
+                                        {formatIdr(tier.amount)} − ({formatIdr(tier.amount)} ÷ 12 × 2) ={' '}
+                                        {formatIdr(tier.amount - Math.round((tier.amount * 2) / 12))}
                                     </td>
                                     <td className="px-3 py-2 text-right">
                                         {index > 0 && (
@@ -360,6 +372,51 @@ function WorkHoursSection({ settings, updatedAt }: { settings: WorkHours; update
                         {busy ? 'Menyimpan…' : 'Simpan jam kerja'}
                     </Button>
                 </div>
+            </div>
+        </Section>
+    );
+}
+
+/** Lama satu periode gajian: usulan rentang "dari – sampai" saat membuat pencairan. */
+function PayoutPeriodSection({ days, updatedAt }: { days: number; updatedAt?: string | null }) {
+    const fieldId = useId();
+    const [value, setValue] = useState(days);
+    const [busy, setBusy] = useState(false);
+
+    const save = () =>
+        router.put(
+            route('settings.payout-period'),
+            { days: value },
+            { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: showFirstError },
+        );
+
+    return (
+        <Section
+            title="Periode gajian"
+            icon={CalendarRange}
+            description="Saat membuat pencairan, tanggal mulai otomatis sehari setelah pencairan terakhir, dan tanggal sampai = mulai + lama periode. Tanggalnya tetap bisa diubah."
+            actions={<UpdatedAt value={updatedAt} />}
+        >
+            <div className="flex flex-wrap items-end gap-3">
+                <div className="flex flex-col gap-1">
+                    <Label htmlFor={`${fieldId}-days`}>Lama periode</Label>
+                    <div className="flex items-center gap-2">
+                        <Input
+                            id={`${fieldId}-days`}
+                            type="number"
+                            min={1}
+                            max={62}
+                            value={value}
+                            onChange={(e) => setValue(numberOrZero(e.target.value))}
+                            className="h-9 w-24 tabular"
+                        />
+                        <span className="text-sm text-muted-foreground">hari {value === 14 ? '(2 minggu)' : value === 7 ? '(1 minggu)' : ''}</span>
+                    </div>
+                </div>
+                <Button type="button" size="sm" className="h-9 sm:ml-auto" onClick={save} disabled={busy || value < 1}>
+                    <Save className="size-4" />
+                    {busy ? 'Menyimpan…' : 'Simpan periode'}
+                </Button>
             </div>
         </Section>
     );

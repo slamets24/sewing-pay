@@ -286,7 +286,11 @@ export type RevisionPartRecord = {
 export type PayoutSummary = {
     id: number;
     code: string;
+    /** Tanggal mulai periode; kosong untuk pencairan lama (semua sampai tanggal batas). */
+    period_start?: string | null;
     cutoff_date: string;
+    /** "8 – 21 Nov 2026" atau "s.d. 21 Nov 2026". */
+    period_label?: string;
     status: 'draft' | 'paid';
     status_label: string;
     is_draft: boolean;

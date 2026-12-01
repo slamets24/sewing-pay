@@ -97,6 +97,7 @@ final class ActivityCatalog
         'settings.benchmark' => 'Ubah aturan patokan tarif sample',
         'settings.benchmark.recalculate' => 'Hitung ulang saran tarif sample',
         'settings.slip-message' => 'Ubah template pesan WA slip gaji',
+        'settings.payout-period' => 'Ubah lama periode gajian',
         'activity-logs.purge' => 'Hapus riwayat aktivitas lama',
     ];
 

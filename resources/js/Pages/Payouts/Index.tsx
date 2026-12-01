@@ -1,5 +1,5 @@
 import { EmptyState } from '@/components/empty-state';
-import { CreatePayoutForm } from '@/components/sewing/payout/create-payout-form';
+import { CreatePayoutForm, type NextPayoutPeriod } from '@/components/sewing/payout/create-payout-form';
 import { PayoutCard } from '@/components/sewing/payout/payout-card';
 import { Section } from '@/components/sewing/section';
 import { StatTile } from '@/components/sewing/stat-tile';
@@ -14,9 +14,11 @@ type PayoutIndexProps = {
     payouts: PayoutSummary[];
     hasDraft: boolean;
     unpaid: UnpaidWorkProps;
+    nextPeriod: NextPayoutPeriod;
+    oldestUnpaidDate: string | null;
 };
 
-export default function PayoutIndex({ payouts, hasDraft, unpaid }: PayoutIndexProps) {
+export default function PayoutIndex({ payouts, hasDraft, unpaid, nextPeriod, oldestUnpaidDate }: PayoutIndexProps) {
     const work = new UnpaidWork(unpaid);
     const draft = hasDraft ? PayoutRecord.draftOf(payouts) : null;
 
@@ -34,7 +36,7 @@ export default function PayoutIndex({ payouts, hasDraft, unpaid }: PayoutIndexPr
 
             <div className="flex flex-col gap-5">
                 <Section title="Buat pencairan" icon={CalendarPlus}>
-                    <CreatePayoutForm hasDraft={hasDraft} draft={draft} />
+                    <CreatePayoutForm hasDraft={hasDraft} draft={draft} nextPeriod={nextPeriod} oldestUnpaidDate={oldestUnpaidDate} />
                 </Section>
 
                 <Section title="Riwayat pencairan" icon={History} description={payouts.length > 0 ? `${payouts.length} pencairan terakhir` : undefined}>

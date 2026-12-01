@@ -12,7 +12,7 @@ export class PayoutRecord {
     }
 
     get cutoffLabel(): string {
-        return `s.d. ${formatDate(this.data.cutoff_date)}`;
+        return this.data.period_label ?? `s.d. ${formatDate(this.data.cutoff_date)}`;
     }
 
     get paidLabel(): string {
