@@ -1,4 +1,4 @@
-import { NO_BRAND } from '@/domain/work-order/wa-report';
+import { NO_BRAND, normalizeBrand } from '@/domain/work-order/wa-report';
 import { daysUntil } from '@/lib/format';
 import type { WorkOrderSummary } from '@/types/sewing';
 
@@ -17,7 +17,7 @@ export const DUE_FILTERS: { value: DueFilter; label: string }[] = [
 
 /** Brands in one WO, from its article lines (a WO can hold several brands). */
 export const brandsOfWorkOrder = (workOrder: WorkOrderSummary): string[] => {
-    const brands = new Set((workOrder.article_lines ?? []).map((line) => line.brand?.trim() || NO_BRAND));
+    const brands = new Set((workOrder.article_lines ?? []).map((line) => normalizeBrand(line.brand)));
 
     return brands.size > 0 ? [...brands] : [NO_BRAND];
 };
