@@ -111,8 +111,8 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
 
             <Card asChild>
                 <div className="mb-6 flex flex-col gap-4 border border-border bg-card p-4 sm:p-5 ">
-                    {/* Tab: Semua (berjalan) · per brand · Selesai. Digeser ke samping kalau brand-nya banyak. */}
-                    <div role="tablist" aria-label="Kelompok WO" className="-mx-1 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1 [scrollbar-width:none]">
+                    {/* Tab: Semua (berjalan) · per brand · Selesai. Di HP diusap ke samping; di layar lebar turun ke baris berikutnya. */}
+                    <div role="tablist" aria-label="Kelompok WO" className="-mx-1 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
                         {tabs.map((option) => {
                             const active = option.value === tab;
 
@@ -122,7 +122,11 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
                                     type="button"
                                     role="tab"
                                     aria-selected={active}
-                                    onClick={() => setTab(option.value)}
+                                    onClick={(event) => {
+                                        setTab(option.value);
+                                        // HP: tab yang dipilih digeser supaya kelihatan penuh.
+                                        event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                                    }}
                                     className={cn(
                                         'inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold whitespace-nowrap transition-colors',
                                         active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
@@ -136,7 +140,7 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
                     </div>
 
                     {/* Filter tenggat waktu (deadline). */}
-                    <div role="group" aria-label="Saring tenggat" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
+                    <div role="group" aria-label="Saring tenggat" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
                         {DUE_FILTERS.filter((option) => option.value === 'all' || dueCounts[option.value] > 0 || option.value === due).map((option) => {
                             const active = option.value === due;
 
