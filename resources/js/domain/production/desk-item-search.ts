@@ -1,6 +1,17 @@
+import type { PickupCart } from '@/domain/production/pickup-cart';
 import type { WorkOrderItemRecord } from '@/types/sewing';
 
 export type DeskGrouping = 'article' | 'wo';
+
+/**
+ * One row on the desk: one colour/size of an article. Per artikel it gathers the same variant from every WO
+ * (most urgent WO first, so pieces are taken from there first); per WO it is a single WO line.
+ */
+export type DeskVariant = {
+    key: string;
+    items: WorkOrderItemRecord[];
+    stock: number;
+};
 
 export type DeskItemGroup = {
     key: string;
@@ -9,7 +20,27 @@ export type DeskItemGroup = {
     dueAt: string | null;
     stock: number;
     items: WorkOrderItemRecord[];
+    variants: DeskVariant[];
 };
+
+const variantKey = (item: WorkOrderItemRecord) => `${item.article_id}|${normalize(item.color ?? '')}|${normalize(item.size ?? '')}`;
+
+/** Pieces of one variant currently in the basket. */
+export const variantQty = (cart: PickupCart, items: WorkOrderItemRecord[]) => items.reduce((sum, item) => sum + cart.qtyOf(item.id), 0);
+
+/** Puts `total` pieces of one variant in the basket, filling the most urgent WO first. */
+export function withVariantQty(cart: PickupCart, items: WorkOrderItemRecord[], total: number): PickupCart {
+    let remaining = Math.max(0, total);
+    let next = cart;
+
+    for (const item of items) {
+        const take = Math.min(item.available_qty, remaining);
+        next = next.withQty(item, take);
+        remaining -= take;
+    }
+
+    return next;
+}
 
 const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -72,13 +103,19 @@ export class DeskItemSearch {
         return inWorkOrder.filter((item) => this.words.every((word) => haystack(item).includes(word))).sort(byUrgency);
     }
 
-    /** The one line Enter (or a barcode scanner) should add: an exact barcode, or the only result. */
-    target(): WorkOrderItemRecord | null {
+    /**
+     * The variant Enter (or a barcode scanner) should add to: an exact barcode, or results that are all the same
+     * article · colour · size (possibly spread over several WOs).
+     */
+    target(): WorkOrderItemRecord[] | null {
         if (this.isEmpty) return null;
 
         const results = this.results();
+        if (results.length === 0) return null;
 
-        return results.length === 1 ? results[0] : null;
+        const key = variantKey(results[0]);
+
+        return results.every((item) => variantKey(item) === key) ? results : null;
     }
 
     groups(grouping: DeskGrouping): DeskItemGroup[] {
@@ -92,10 +129,21 @@ export class DeskItemSearch {
                 dueAt: item.due_at,
                 stock: 0,
                 items: [],
+                variants: [],
             };
 
             group.items.push(item);
             group.stock += item.available_qty;
+
+            const rowKey = grouping === 'article' ? variantKey(item) : `item:${item.id}`;
+            const variant = group.variants.find((candidate) => candidate.key === rowKey);
+            if (variant) {
+                variant.items.push(item);
+                variant.stock += item.available_qty;
+            } else {
+                group.variants.push({ key: rowKey, items: [item], stock: item.available_qty });
+            }
+
             groups.set(key, group);
         }
 

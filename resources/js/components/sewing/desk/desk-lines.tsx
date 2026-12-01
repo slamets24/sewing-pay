@@ -139,26 +139,39 @@ export function DeskHoldingLine({ item, revisionParts }: { item: PickupItemRecor
     );
 }
 
-type DeskItemRowProps = {
-    item: WorkOrderItemRecord;
+type DeskVariantRowProps = {
+    /** Same article · colour · size, most urgent WO first. */
+    items: WorkOrderItemRecord[];
+    /** Pieces of this variant in the basket (all WOs together). */
     qty: number;
     onQty: (qty: number) => void;
     /** Hide the article name when the row sits under its article's header. */
     showArticle?: boolean;
-    /** Show the WO number when rows are grouped per article. */
-    showWorkOrder?: boolean;
 };
 
+/** "AZP - 341" from "WO AZP - 341". */
+const shortWo = (number: string | null) => (number ?? '-').replace(/^WO\s*/i, '');
+
 /**
- * One warehouse line on the quick desk, one compact row: tap the row (or +1) to add a piece, "Semua" takes all.
- * Once picked, a stepper replaces the buttons.
+ * One colour/size on the quick desk, one compact row. Per artikel the row covers every WO that has this variant
+ * and lists them ("AZP - 341: 3 · LOKA - 387: 4"); pieces come from the most urgent WO first.
+ * Tap the row (or +1) to add a piece, "Semua" takes all; once picked, a stepper replaces the buttons.
  */
-export function DeskItemRow({ item, qty, onQty, showArticle = true, showWorkOrder = false }: DeskItemRowProps) {
+export function DeskVariantRow({ items, qty, onQty, showArticle = false }: DeskVariantRowProps) {
+    const first = items[0];
+    const stock = items.reduce((sum, item) => sum + item.available_qty, 0);
     const selected = qty > 0;
-    const due = dueLabel(item.due_at);
-    const overdue = item.due_at ? daysUntil(item.due_at) < 0 : false;
-    const variant = variantLabel(item.color, item.size) || 'Tanpa varian';
-    const addOne = () => onQty(Math.min(item.available_qty, qty + 1));
+    const due = dueLabel(first.due_at);
+    const overdue = first.due_at ? daysUntil(first.due_at) < 0 : false;
+    const variant = variantLabel(first.color, first.size) || 'Tanpa varian';
+
+    // Where the pieces come from (or would come from): most urgent WO first.
+    let remaining = qty;
+    const sources = items.map((item) => {
+        const take = Math.min(item.available_qty, remaining);
+        remaining -= take;
+        return { item, take };
+    });
 
     return (
         <div
@@ -169,27 +182,31 @@ export function DeskItemRow({ item, qty, onQty, showArticle = true, showWorkOrde
         >
             <button
                 type="button"
-                onClick={addOne}
-                disabled={qty >= item.available_qty}
+                onClick={() => onQty(Math.min(stock, qty + 1))}
+                disabled={qty >= stock}
                 className="min-w-0 flex-1 py-0.5 text-left disabled:cursor-default"
-                aria-label={`Tambah 1 ${item.article_name} ${variant}`}
+                aria-label={`Tambah 1 ${first.article_name} ${variant}`}
             >
                 <p className="truncate text-sm font-bold text-foreground">
-                    {showArticle && <span>{item.article_name} · </span>}
-                    <span className={cn(showArticle && 'font-semibold text-muted-foreground')}>{variant}</span>
+                    {showArticle && <span>{first.article_name} · </span>}
+                    <span>{variant}</span>
+                    <span className="font-semibold text-muted-foreground"> · stok </span>
+                    <span className="font-extrabold text-stage-ready">{stock}</span>
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                    {showWorkOrder && item.work_order_number && <span>{item.work_order_number} · </span>}
+                {/* Wraps instead of cutting off, so every WO of this variant stays readable. */}
+                <p className="text-xs text-muted-foreground wrap-anywhere">
                     {due && <span className={cn(overdue && 'font-semibold text-destructive')}>{due} · </span>}
-                    stok <strong className="font-extrabold text-stage-ready">{item.available_qty}</strong>
+                    {selected
+                        ? `ambil dari ${sources.filter((source) => source.take > 0).map((source) => `${shortWo(source.item.work_order_number)} (${source.take})`).join(', ')}`
+                        : items.map((item) => (items.length > 1 ? `${shortWo(item.work_order_number)}: ${item.available_qty}` : shortWo(item.work_order_number))).join(' · ')}
                 </p>
             </button>
 
             {selected ? (
                 <div className="flex shrink-0 items-center gap-1.5">
-                    <QtyStepper value={qty} min={0} max={item.available_qty} onChange={onQty} label={`Jumlah ${item.article_name}`} className="gap-1 [&_button]:size-8 [&_input]:h-8 [&_input]:w-12" />
-                    {qty < item.available_qty && (
-                        <Button size="sm" variant="outline" className="h-8 px-2 text-xs font-semibold" onClick={() => onQty(item.available_qty)}>
+                    <QtyStepper value={qty} min={0} max={stock} onChange={onQty} label={`Jumlah ${first.article_name} ${variant}`} className="gap-1 [&_button]:size-8 [&_input]:h-8 [&_input]:w-12" />
+                    {qty < stock && (
+                        <Button size="sm" variant="outline" className="h-8 px-2 text-xs font-semibold" onClick={() => onQty(stock)}>
                             Semua
                         </Button>
                     )}
@@ -199,9 +216,9 @@ export function DeskItemRow({ item, qty, onQty, showArticle = true, showWorkOrde
                     <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs font-semibold hover:border-primary hover:text-primary" onClick={() => onQty(1)}>
                         +1
                     </Button>
-                    {item.available_qty > 1 && (
-                        <Button size="sm" variant="secondary" className="h-8 px-2.5 text-xs font-bold" onClick={() => onQty(item.available_qty)}>
-                            Semua {item.available_qty}
+                    {stock > 1 && (
+                        <Button size="sm" variant="secondary" className="h-8 px-2.5 text-xs font-bold" onClick={() => onQty(stock)}>
+                            Semua {stock}
                         </Button>
                     )}
                 </div>

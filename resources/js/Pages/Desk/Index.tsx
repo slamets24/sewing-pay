@@ -1,14 +1,14 @@
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/empty-state';
 import { ReassignRevisionSheet } from '@/components/sewing/desk/defect-sheets';
-import { DeskHoldingLine, DeskItemRow } from '@/components/sewing/desk/desk-lines';
+import { DeskHoldingLine, DeskVariantRow } from '@/components/sewing/desk/desk-lines';
 import { DeskRecentDeliveries, OtherTailorRevisions, TailorMetrics } from '@/components/sewing/desk/desk-panels';
 import { PageIntro } from '@/components/sewing/section';
 import { ToneBadge } from '@/components/sewing/tone-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { DeskItemSearch, type DeskGrouping } from '@/domain/production/desk-item-search';
+import { DeskItemSearch, variantQty, withVariantQty, type DeskGrouping } from '@/domain/production/desk-item-search';
 import { PickupCart } from '@/domain/production/pickup-cart';
 import AppLayout from '@/layouts/app-layout';
 import { dueLabel, variantLabel } from '@/lib/format';
@@ -146,7 +146,8 @@ export default function DeskIndex({
     // most urgent deadline first.
     const itemSearch = useMemo(() => new DeskItemSearch(availableItems, itemQuery, woQuery), [availableItems, itemQuery, woQuery]);
     const itemGroups = useMemo(() => itemSearch.groups(grouping), [itemSearch, grouping]);
-    const resultCount = itemGroups.reduce((sum, group) => sum + group.items.length, 0);
+    // Rows on screen (one per colour/size per artikel), which is what "x barang cocok" counts.
+    const resultCount = itemGroups.reduce((sum, group) => sum + group.variants.length, 0);
 
     // 1-Click Batch Deliver All
     const handleBatchDeliver = () => {
@@ -222,14 +223,16 @@ export default function DeskIndex({
             return;
         }
 
-        const next = cart.qtyOf(target.id) + 1;
-        if (next > target.available_qty) {
-            toast.error(`Stok ${target.article_name} ${variantLabel(target.color, target.size)} hanya ${target.available_qty} pcs.`);
+        const name = `${target[0].article_name} ${variantLabel(target[0].color, target[0].size)}`;
+        const stock = target.reduce((sum, item) => sum + item.available_qty, 0);
+        const next = variantQty(cart, target) + 1;
+        if (next > stock) {
+            toast.error(`Stok ${name} hanya ${stock} pcs.`);
             return;
         }
 
-        setCart(cart.withQty(target, next));
-        toast.success(`${target.article_name} ${variantLabel(target.color, target.size)} +1 (jadi ${next})`);
+        setCart(withVariantQty(cart, target, next));
+        toast.success(`${name} +1 (jadi ${next})`);
         setItemQuery('');
     };
 
@@ -949,14 +952,13 @@ export default function DeskIndex({
                                                         {group.stock} pcs
                                                     </span>
                                                 </div>
-                                                {group.items.map((item) => (
-                                                    <DeskItemRow
-                                                        key={item.id}
-                                                        item={item}
-                                                        qty={cart.qtyOf(item.id)}
-                                                        onQty={(qty) => setCart(cart.withQty(item, qty))}
+                                                {group.variants.map((variant) => (
+                                                    <DeskVariantRow
+                                                        key={variant.key}
+                                                        items={variant.items}
+                                                        qty={variantQty(cart, variant.items)}
+                                                        onQty={(qty) => setCart(withVariantQty(cart, variant.items, qty))}
                                                         showArticle={grouping === 'wo'}
-                                                        showWorkOrder={grouping === 'article'}
                                                     />
                                                 ))}
                                             </div>
