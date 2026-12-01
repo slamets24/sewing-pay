@@ -8,7 +8,7 @@ import { ToneBadge } from '@/components/sewing/tone-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { DeskItemSearch, usualArticles, type DeskGrouping } from '@/domain/production/desk-item-search';
+import { DeskItemSearch, type DeskGrouping } from '@/domain/production/desk-item-search';
 import { PickupCart } from '@/domain/production/pickup-cart';
 import AppLayout from '@/layouts/app-layout';
 import { dueLabel, variantLabel } from '@/lib/format';
@@ -210,11 +210,6 @@ export default function DeskIndex({
         return unpaid.filter((d) => d.tailor_id === selectedTailor.id);
     }, [recentDeliveries, selectedTailor]);
 
-    // One-tap chips: articles this tailor holds or delivered lately that are in the warehouse now.
-    const usual = useMemo(
-        () => usualArticles([...(tailorBoardRow?.items ?? []).map((item) => item.article_name), ...tailorRecentDeliveries.map((d) => d.article_name)], availableItems),
-        [tailorBoardRow, tailorRecentDeliveries, availableItems],
-    );
 
     // Enter (or a barcode scanner, which types the code then Enter) adds 1 piece of the only match.
     const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -908,25 +903,11 @@ export default function DeskIndex({
                                     </div>
 
                                     <div className="flex items-center gap-2">
-                                        <div className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
-                                            {usual.length > 0 && !itemQuery && !woQuery
-                                                ? usual.map((name) => (
-                                                      <button
-                                                          key={name}
-                                                          type="button"
-                                                          onClick={() => setItemQuery(name)}
-                                                          className="inline-flex h-8 shrink-0 items-center rounded-full border border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary hover:bg-primary/10"
-                                                          title={`Biasa dibawa ${selectedTailor.name}`}
-                                                      >
-                                                          {name}
-                                                      </button>
-                                                  ))
-                                                : <p className="truncate text-xs text-muted-foreground">
-                                                      {itemSearch.isEmpty ? `${availableItems.length} barang di gudang` : `${resultCount} barang cocok`}
-                                                      {woQuery && itemGroups.length > 0 && ` · ${new Set(itemGroups.flatMap((group) => group.items.map((item) => item.work_order_number))).size} WO`}
-                                                      {itemSearch.target() && ' · tekan Enter untuk +1'}
-                                                  </p>}
-                                        </div>
+                                        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                                            {itemSearch.isEmpty ? `${availableItems.length} barang di gudang` : `${resultCount} barang cocok`}
+                                            {woQuery && itemGroups.length > 0 && ` · ${new Set(itemGroups.flatMap((group) => group.items.map((item) => item.work_order_number))).size} WO`}
+                                            {itemSearch.target() && ' · tekan Enter untuk +1'}
+                                        </p>
                                         <div role="group" aria-label="Kelompokkan" className="flex shrink-0 rounded-md bg-muted p-0.5 text-xs font-semibold">
                                             {(['article', 'wo'] as const).map((value) => (
                                                 <button

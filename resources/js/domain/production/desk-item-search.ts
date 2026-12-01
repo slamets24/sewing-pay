@@ -110,23 +110,3 @@ export class DeskItemSearch {
         return items.find((item) => item.barcode_value && item.barcode_value === code) ?? null;
     }
 }
-
-/**
- * Articles this tailor usually sews — what they hold now and what they delivered lately — as one-tap search chips.
- * Only articles that are actually in the warehouse are offered.
- */
-export function usualArticles(recentArticleNames: string[], items: WorkOrderItemRecord[], limit = 6): string[] {
-    const inStock = new Set(items.map((item) => normalize(item.article_name)));
-    const seen = new Set<string>();
-    const names: string[] = [];
-
-    for (const name of recentArticleNames) {
-        const key = normalize(name);
-        if (!key || seen.has(key) || !inStock.has(key)) continue;
-        seen.add(key);
-        names.push(name);
-        if (names.length >= limit) break;
-    }
-
-    return names;
-}
