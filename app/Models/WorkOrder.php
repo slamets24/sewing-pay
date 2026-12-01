@@ -23,6 +23,7 @@ class WorkOrder extends Model
         'notes',
         'packing_synced_at',
         'packing_hidden_at',
+        'packing_done_at',
         'created_by',
     ];
 
@@ -35,6 +36,7 @@ class WorkOrder extends Model
             'packing_production_order_id' => 'integer',
             'packing_synced_at' => 'datetime',
             'packing_hidden_at' => 'datetime',
+            'packing_done_at' => 'datetime',
         ];
     }
 

@@ -31,6 +31,8 @@ class ReceivePackingWorkOrderAction
     {
         return [
             'number' => ['required', 'string', 'max:60'],
+            // Status WO di packing (draft / pending / proses / selesai). Opsional untuk packing versi lama.
+            'status' => ['nullable', 'string', 'max:30'],
             'channel' => ['nullable', 'string', 'max:150'],
             'category' => ['nullable', 'string', 'max:60'],
             'ordered_at' => ['nullable', 'date'],

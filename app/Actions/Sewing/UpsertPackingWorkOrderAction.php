@@ -17,7 +17,10 @@ use Illuminate\Support\Facades\DB;
  */
 class UpsertPackingWorkOrderAction
 {
-    public function __construct(private readonly ReceivePackingWorkOrderAction $receive) {}
+    public function __construct(
+        private readonly ReceivePackingWorkOrderAction $receive,
+        private readonly ApplyPackingWorkOrderStateAction $state,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data  isi sama dengan ReceivePackingWorkOrderAction::rules() + packing_production_order_id
@@ -35,7 +38,10 @@ class UpsertPackingWorkOrderAction
                 ->first();
 
             if (! $workOrder) {
-                return [...$this->receive->execute($data), 'warnings' => []];
+                $result = $this->receive->execute($data);
+                $this->applyStatus($result['work_order'], $data);
+
+                return [...$result, 'warnings' => []];
             }
 
             $workOrder->update([
@@ -47,6 +53,7 @@ class UpsertPackingWorkOrderAction
                 // Dikirim lagi oleh packing = aktif lagi di sana.
                 'packing_hidden_at' => null,
             ]);
+            $this->applyStatus($workOrder, $data);
 
             $warnings = [];
             $incomingItemIds = [];
@@ -118,6 +125,18 @@ class UpsertPackingWorkOrderAction
     /**
      * Nomor WO di sweing-pay wajib unik. Kalau sudah dipakai WO lain, tambahkan akhiran packing.
      */
+    /**
+     * Packing versi baru ikut mengirim status WO-nya: "selesai" di packing ditandai, status lain dilepas.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function applyStatus(WorkOrder $workOrder, array $data): void
+    {
+        if (array_key_exists('status', $data)) {
+            $this->state->execute($workOrder, ApplyPackingWorkOrderStateAction::stateOfStatus($data['status']));
+        }
+    }
+
     private function uniqueNumber(string $number, int $packingId, WorkOrder $current): string
     {
         $takenByOther = WorkOrder::query()

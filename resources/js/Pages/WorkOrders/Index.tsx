@@ -71,7 +71,7 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
     );
 
     const dueLabelText = due === 'all' ? '' : ` (${DUE_FILTERS.find((option) => option.value === due)?.label.toLowerCase()})`;
-    const reportTitle = (tab === 'done' ? 'Laporan WO selesai jahit' : tab === 'hidden' ? 'Laporan WO nonaktif di packing' : 'Laporan WO berjalan') + dueLabelText;
+    const reportTitle = (tab === 'done' ? 'Laporan WO selesai jahit' : tab === 'hidden' ? 'Laporan WO nonaktif di packing' : tab === 'packing-done' ? 'Laporan WO selesai di packing' : 'Laporan WO berjalan') + dueLabelText;
 
     return (
         <AppLayout title="Work order">
@@ -181,6 +181,13 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
                 </div>
             </Card>
 
+            {tab === 'packing-done' && (
+                <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    WO ini statusnya sudah <b>selesai di packing</b>, tapi di OPSEW masih ada barang yang belum selesai jahit, jadi tidak dihitung di tab
+                    Semua. Cek barangnya: setor yang sudah jadi, atau rapikan qty yang memang tidak dikerjakan.
+                </p>
+            )}
+
             {tab === 'hidden' && (
                 <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                     WO ini sudah <b>dinonaktifkan / dihapus di packing</b>, tapi di OPSEW sudah mulai dikerjakan, jadi tidak dihapus dan tidak dihitung di tab
@@ -202,7 +209,8 @@ export default function WorkOrderIndex({ filters, workOrders: allWorkOrders, pac
                     ) : (
                         canManage &&
                         tab !== 'done' &&
-                        tab !== 'hidden' && (
+                        tab !== 'hidden' &&
+                        tab !== 'packing-done' && (
                             <Button asChild>
                                 <Link href={route('work-orders.create')}>
                                     <Plus />

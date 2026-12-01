@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Sewing\ApplyPackingWorkOrderStateAction;
 use App\Actions\Sewing\CancelPackingWorkOrderAction;
 use App\Actions\Sewing\ReceivePackingWorkOrderAction;
+use App\Actions\Sewing\SyncPackingWorkOrderStatesAction;
 use App\Actions\Sewing\UpsertPackingWorkOrderAction;
 use App\Enums\PickupItemStatus;
 use App\Http\Controllers\Controller;
@@ -13,6 +15,7 @@ use App\Presenters\PackingWorkOrderProgressPresenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Endpoint server-to-server untuk packingv2:
@@ -25,6 +28,7 @@ class PackingWorkOrderApiController extends Controller
     public function __construct(
         private readonly UpsertPackingWorkOrderAction $upsert,
         private readonly CancelPackingWorkOrderAction $cancel,
+        private readonly SyncPackingWorkOrderStatesAction $states,
         private readonly PackingWorkOrderProgressPresenter $progress,
     ) {}
 
@@ -67,6 +71,27 @@ class PackingWorkOrderApiController extends Controller
             },
             'deleted' => $result === CancelPackingWorkOrderAction::DELETED,
             'hidden' => $result === CancelPackingWorkOrderAction::HIDDEN,
+        ]);
+    }
+
+    /**
+     * POST /api/v1/packing/work-orders/states
+     * Tombol "Samakan ke OPSEW" di packing: status semua WO packing (active / done / hidden), dikirim per kelompok.
+     */
+    public function states(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'orders' => ['required', 'array', 'max:1000'],
+            'orders.*.id' => ['required', 'integer', 'min:1'],
+            'orders.*.state' => ['required', 'string', Rule::in(ApplyPackingWorkOrderStateAction::STATES)],
+        ]);
+
+        $result = $this->states->execute($validated['orders']);
+
+        return response()->json([
+            'message' => "{$result['matched']} WO ada di OPSEW.",
+            'matched' => $result['matched'],
+            'changed' => $result['changed'],
         ]);
     }
 

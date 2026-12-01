@@ -37,6 +37,10 @@ Artisan::command('sewing:pull-packing-work-orders {--days=30 : Ambil WO packing 
 
     $sync = $reconcile->execute();
 
+    foreach ($sync['done'] as $number) {
+        $this->line("Selesai di packing: {$number}");
+    }
+
     foreach ($sync['hidden'] as $number) {
         $this->line("Nonaktif di packing: {$number}");
     }

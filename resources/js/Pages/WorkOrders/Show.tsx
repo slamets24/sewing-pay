@@ -149,6 +149,7 @@ export default function WorkOrderShow({ workOrder, receipts, cuttingReceipts = [
                             {workOrder.is_opening_stock && <ToneBadge tone="ready">Stok awal</ToneBadge>}
                             {workOrder.from_packing && <ToneBadge tone="shipped">Dari Packing</ToneBadge>}
                             {workOrder.packing_hidden && <ToneBadge tone="revision">Nonaktif di packing</ToneBadge>}
+                            {!workOrder.packing_hidden && workOrder.packing_done && !workOrder.is_done && <ToneBadge tone="qc">Selesai di packing</ToneBadge>}
                         </div>
                         <div className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] sm:gap-2.5">
                             <Figure label="WO" value={workOrder.planned_qty} icon={ClipboardList} />

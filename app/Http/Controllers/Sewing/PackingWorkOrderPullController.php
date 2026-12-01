@@ -42,7 +42,7 @@ class PackingWorkOrderPullController extends Controller
     }
 
     /**
-     * @param  array{hidden: list<string>, restored: list<string>}|null  $sync
+     * @param  array{hidden: list<string>, done: list<string>, restored: list<string>}|null  $sync
      */
     private function reconcileMessage(?array $sync): string
     {
@@ -50,14 +50,19 @@ class PackingWorkOrderPullController extends Controller
             return ' Cek WO nonaktif di packing gagal, coba lagi nanti.';
         }
 
+        $list = fn (array $numbers): string => count($numbers).' WO ('.implode(', ', array_slice($numbers, 0, 5)).(count($numbers) > 5 ? ', …' : '').')';
         $parts = [];
 
+        if ($sync['done'] !== []) {
+            $parts[] = $list($sync['done']).' sudah selesai di packing → tab "Selesai di packing"';
+        }
+
         if ($sync['hidden'] !== []) {
-            $parts[] = count($sync['hidden']).' WO nonaktif di packing dipindah ke tab "Nonaktif di packing" ('.implode(', ', array_slice($sync['hidden'], 0, 5)).(count($sync['hidden']) > 5 ? ', …' : '').')';
+            $parts[] = $list($sync['hidden']).' nonaktif di packing → tab "Nonaktif di packing"';
         }
 
         if ($sync['restored'] !== []) {
-            $parts[] = count($sync['restored']).' WO aktif lagi di packing ('.implode(', ', array_slice($sync['restored'], 0, 5)).(count($sync['restored']) > 5 ? ', …' : '').')';
+            $parts[] = $list($sync['restored']).' aktif lagi di packing';
         }
 
         return $parts === [] ? '' : ' '.implode(' · ', $parts).'.';

@@ -178,4 +178,59 @@ class PackingWorkOrderSyncTest extends TestCase
         $this->deleteJson('/api/v1/packing/work-orders/1')->assertUnauthorized();
         $this->postJson('/api/v1/packing/articles/sync', ['articles' => []])->assertUnauthorized();
     }
+
+    public function test_status_selesai_in_push_marks_the_work_order_done_in_packing(): void
+    {
+        $this->putWorkOrder(20, [...$this->payload('WO LOKA - 20', [[201, 'Hitam', 5]]), 'status' => 'selesai'])->assertCreated();
+        $workOrder = WorkOrder::query()->where('packing_production_order_id', 20)->sole();
+        $this->assertNotNull($workOrder->packing_done_at);
+
+        $this->putWorkOrder(20, [...$this->payload('WO LOKA - 20', [[201, 'Hitam', 5]]), 'status' => 'proses'])->assertOk();
+        $this->assertNull($workOrder->fresh()->packing_done_at);
+
+        // Packing versi lama (tanpa status) tidak mengubah tanda.
+        $workOrder->fresh()->forceFill(['packing_done_at' => now()])->save();
+        $this->putWorkOrder(20, $this->payload('WO LOKA - 20', [[201, 'Hitam', 5]]))->assertOk();
+        $this->assertNotNull($workOrder->fresh()->packing_done_at);
+    }
+
+    public function test_samakan_button_in_packing_sends_states_of_all_work_orders(): void
+    {
+        foreach ([31, 32, 33] as $id) {
+            $this->putWorkOrder($id, $this->payload("WO LOKA - {$id}", [[$id * 10, 'Hitam', 5]]))->assertCreated();
+        }
+        $this->line(320)->update(['cutting_qty' => 5, 'received_qty' => 5]);
+
+        $this->withHeaders(['X-Api-Key' => self::KEY])
+            ->postJson('/api/v1/packing/work-orders/states', ['orders' => [
+                ['id' => 31, 'state' => 'active'],
+                ['id' => 32, 'state' => 'done'],
+                ['id' => 33, 'state' => 'hidden'],
+                ['id' => 999, 'state' => 'done'],
+            ]])
+            ->assertOk()
+            ->assertJsonPath('matched', 3)
+            ->assertJsonPath('changed.done', ['WO LOKA - 32'])
+            ->assertJsonPath('changed.hidden', ['WO LOKA - 33']);
+
+        $byId = fn (int $id) => WorkOrder::query()->where('packing_production_order_id', $id)->sole();
+        $this->assertNull($byId(31)->packing_done_at);
+        $this->assertNull($byId(31)->packing_hidden_at);
+        $this->assertNotNull($byId(32)->packing_done_at);
+        $this->assertNotNull($byId(33)->packing_hidden_at);
+
+        $this->actingAs($this->owner())->get(route('work-orders.index'))
+            ->assertInertia(fn ($page) => $page->where('workOrders', fn ($workOrders) => collect($workOrders)->firstWhere('number', 'WO LOKA - 32')['packing_done'] === true));
+
+        // Diaktifkan lagi: tandanya hilang, dan tidak dihitung berubah dua kali.
+        $this->withHeaders(['X-Api-Key' => self::KEY])
+            ->postJson('/api/v1/packing/work-orders/states', ['orders' => [['id' => 32, 'state' => 'active'], ['id' => 31, 'state' => 'active']]])
+            ->assertJsonPath('changed.active', ['WO LOKA - 32']);
+        $this->assertNull($byId(32)->packing_done_at);
+
+        $this->withHeaders(['X-Api-Key' => self::KEY])
+            ->postJson('/api/v1/packing/work-orders/states', ['orders' => [['id' => 31, 'state' => 'aneh']]])
+            ->assertUnprocessable();
+        $this->flushHeaders()->postJson('/api/v1/packing/work-orders/states', ['orders' => [['id' => 31, 'state' => 'done']]])->assertUnauthorized();
+    }
 }

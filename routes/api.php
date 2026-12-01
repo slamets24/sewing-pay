@@ -36,6 +36,7 @@ Route::prefix('v1/packing')
     ->group(function () {
         Route::get('/ping', PingApiController::class);
         Route::get('/work-orders/progress', [PackingWorkOrderApiController::class, 'summaries']);
+        Route::post('/work-orders/states', [PackingWorkOrderApiController::class, 'states']);
         Route::get('/work-orders/{packingId}/progress', [PackingWorkOrderApiController::class, 'show'])->whereNumber('packingId');
         Route::put('/work-orders/{packingId}', [PackingWorkOrderApiController::class, 'store'])->whereNumber('packingId');
         Route::delete('/work-orders/{packingId}', [PackingWorkOrderApiController::class, 'destroy'])->whereNumber('packingId');

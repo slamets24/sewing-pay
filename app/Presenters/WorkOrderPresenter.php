@@ -33,6 +33,7 @@ class WorkOrderPresenter
             'is_opening_stock' => $workOrder->is_opening_stock,
             'from_packing' => $workOrder->packing_production_order_id !== null,
             'packing_hidden' => $workOrder->packing_hidden_at !== null,
+            'packing_done' => $workOrder->packing_done_at !== null,
             'is_overdue' => $workOrder->isOverdue(),
             'is_done' => $workOrder->isDone(),
             'notes' => $workOrder->notes,

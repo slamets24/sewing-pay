@@ -159,7 +159,7 @@ class PackingWorkOrderPullTest extends TestCase
 
         $this->actingAs($this->warehouseAdmin())
             ->post(route('work-orders.pull-packing'))
-            ->assertSessionHas('status', fn ($status) => str_contains($status, '1 WO nonaktif di packing') && str_contains($status, $gone->number));
+            ->assertSessionHas('status', fn ($status) => str_contains($status, 'nonaktif di packing') && str_contains($status, $gone->number));
 
         $this->assertNull($active->fresh()->packing_hidden_at);
         $this->assertNotNull($gone->fresh()->packing_hidden_at);
@@ -173,7 +173,7 @@ class PackingWorkOrderPullTest extends TestCase
         $list[] = $this->packingOrder(2, $gone->number);
         $this->actingAs($this->warehouseAdmin())
             ->post(route('work-orders.pull-packing'))
-            ->assertSessionHas('status', fn ($status) => str_contains($status, '1 WO aktif lagi di packing'));
+            ->assertSessionHas('status', fn ($status) => str_contains($status, 'aktif lagi di packing'));
 
         $this->assertNull($gone->fresh()->packing_hidden_at);
     }
@@ -187,6 +187,24 @@ class PackingWorkOrderPullTest extends TestCase
 
         $this->actingAs($this->warehouseAdmin())->post(route('work-orders.pull-packing'))->assertRedirect();
 
+        $this->assertNull($workOrder->fresh()->packing_hidden_at);
+    }
+
+    public function test_pull_marks_work_orders_finished_in_packing(): void
+    {
+        $workOrder = $this->readyItem(5)->workOrder;
+        $workOrder->forceFill(['packing_production_order_id' => 4])->save();
+
+        Http::fake(['packing.test/*' => Http::response([
+            'data' => [[...$this->packingOrder(4, $workOrder->number), 'status' => 'selesai']],
+            'meta' => ['current_page' => 1, 'last_page' => 1],
+        ])]);
+
+        $this->actingAs($this->warehouseAdmin())
+            ->post(route('work-orders.pull-packing'))
+            ->assertSessionHas('status', fn ($status) => str_contains($status, 'selesai di packing') && str_contains($status, $workOrder->number));
+
+        $this->assertNotNull($workOrder->fresh()->packing_done_at);
         $this->assertNull($workOrder->fresh()->packing_hidden_at);
     }
 }
