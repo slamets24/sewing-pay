@@ -8,6 +8,7 @@ import { ToneBadge } from '@/components/sewing/tone-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { DeskItemSearch, usualArticles, type DeskGrouping } from '@/domain/production/desk-item-search';
 import { PickupCart } from '@/domain/production/pickup-cart';
 import AppLayout from '@/layouts/app-layout';
 import { dueLabel, variantLabel } from '@/lib/format';
@@ -34,7 +35,7 @@ import {
     X,
     Zap,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { toast } from 'sonner';
 
 type DeskProps = {
@@ -62,6 +63,9 @@ export default function DeskIndex({
     const [tailorSearch, setTailorSearch] = useState('');
     const [tailorFilter, setTailorFilter] = useState<TailorFilter>('all');
     const [itemQuery, setItemQuery] = useState('');
+    const [woQuery, setWoQuery] = useState('');
+    const [grouping, setGrouping] = useState<DeskGrouping>('article');
+    const searchRef = useRef<HTMLInputElement>(null);
     const [batchBusy, setBatchBusy] = useState(false);
     const [pickupBusy, setPickupBusy] = useState(false);
     const [mobileTab, setMobileTab] = useState<'setor' | 'ambil'>('setor');
@@ -138,23 +142,11 @@ export default function DeskIndex({
         return list;
     }, [tailors, tailorSearch, tailorFilter]);
 
-    // Warehouse items grouped by WO
-    const itemGroups = useMemo(() => {
-        const needle = itemQuery.toLowerCase().trim();
-        const matches = availableItems.filter((item) =>
-            needle
-                ? `${item.article_name} ${item.color ?? ''} ${item.size ?? ''} ${item.work_order_number ?? ''}`.toLowerCase().includes(needle)
-                : true,
-        );
-        const byWorkOrder = new Map<string, WorkOrderItemRecord[]>();
-
-        for (const item of matches) {
-            const key = item.work_order_number ?? '-';
-            byWorkOrder.set(key, [...(byWorkOrder.get(key) ?? []), item]);
-        }
-
-        return [...byWorkOrder.entries()];
-    }, [availableItems, itemQuery]);
+    // Warehouse items: search in any word order (or scan a barcode), grouped per article (default) or per WO,
+    // most urgent deadline first.
+    const itemSearch = useMemo(() => new DeskItemSearch(availableItems, itemQuery, woQuery), [availableItems, itemQuery, woQuery]);
+    const itemGroups = useMemo(() => itemSearch.groups(grouping), [itemSearch, grouping]);
+    const resultCount = itemGroups.reduce((sum, group) => sum + group.items.length, 0);
 
     // 1-Click Batch Deliver All
     const handleBatchDeliver = () => {
@@ -217,6 +209,34 @@ export default function DeskIndex({
 
         return unpaid.filter((d) => d.tailor_id === selectedTailor.id);
     }, [recentDeliveries, selectedTailor]);
+
+    // One-tap chips: articles this tailor holds or delivered lately that are in the warehouse now.
+    const usual = useMemo(
+        () => usualArticles([...(tailorBoardRow?.items ?? []).map((item) => item.article_name), ...tailorRecentDeliveries.map((d) => d.article_name)], availableItems),
+        [tailorBoardRow, tailorRecentDeliveries, availableItems],
+    );
+
+    // Enter (or a barcode scanner, which types the code then Enter) adds 1 piece of the only match.
+    const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+
+        const target = itemSearch.target();
+        if (!target) {
+            if (!itemSearch.isEmpty) toast.info(resultCount === 0 ? 'Tidak ada barang yang cocok.' : `${resultCount} barang cocok — ketik lebih spesifik atau pilih dari daftar.`);
+            return;
+        }
+
+        const next = cart.qtyOf(target.id) + 1;
+        if (next > target.available_qty) {
+            toast.error(`Stok ${target.article_name} ${variantLabel(target.color, target.size)} hanya ${target.available_qty} pcs.`);
+            return;
+        }
+
+        setCart(cart.withQty(target, next));
+        toast.success(`${target.article_name} ${variantLabel(target.color, target.size)} +1 (jadi ${next})`);
+        setItemQuery('');
+    };
 
     // Group recent deliveries by Work Order (matching Ambil layout)
     const recentDeliveryGroups = useMemo(() => {
@@ -676,7 +696,11 @@ export default function DeskIndex({
                         </Button>
                         <Button variant="ghost"
                             type="button"
-                            onClick={() => setMobileTab('ambil')}
+                            onClick={() => {
+                                setMobileTab('ambil');
+                                // Jump straight to the search box of the pickup list.
+                                requestAnimationFrame(() => searchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+                            }}
                             className={cn('h-auto whitespace-normal',
                                 'flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold transition-all ',
                                 mobileTab === 'ambil' ? 'bg-card text-primary ' : 'text-muted-foreground hover:text-foreground',
@@ -780,7 +804,8 @@ export default function DeskIndex({
                                         <p className="text-xs text-muted-foreground">Kain siap jahit dari gudang untuk dibawa penjahit.</p>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
+                                    {/* Phones use the basket bar at the bottom instead. */}
+                                    <div className="hidden items-center gap-2 lg:flex">
                                         {cart.lines.length > 0 && (
                                             <Button
                                                 type="button"
@@ -810,33 +835,112 @@ export default function DeskIndex({
                                     </div>
                                 </div>
 
-                                {/* Cart Summary when items are selected */}
-                                {cart.totalQty > 0 && (
-                                    <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2 text-xs">
-                                        <span className="font-bold text-foreground">
-                                            {cart.totalQty} pcs ({cart.lines.length} barang) dipilih
-                                        </span>
-                                        {selectedTailor.type === 'makloon' && <span className="text-muted-foreground font-medium">Makloon</span>}
-                                    </div>
-                                )}
 
-                                <div className="relative">
-                                    <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                                    <Input
-                                        value={itemQuery}
-                                        onChange={(e) => setItemQuery(e.target.value)}
-                                        placeholder="Cari artikel, warna, atau nomor WO gudang..."
-                                        className="h-10 pl-9.5 pr-8 text-sm "
-                                    />
-                                    {itemQuery && (
-                                        <Button variant="ghost"
-                                            type="button"
-                                            onClick={() => setItemQuery('')}
-                                            className="h-auto whitespace-normal absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                        >
-                                            <X className="size-3.5" />
-                                        </Button>
-                                    )}
+                                {/* Sticks under the page header: search stays in reach however long the list is. */}
+                                <div className="sticky top-14 z-10 -mx-4 flex flex-col gap-2 border-b border-border/60 bg-card/95 px-4 py-2.5 backdrop-blur sm:-mx-5 sm:px-5 lg:top-[5.25rem]">
+                                    {/* Two boxes: nomor WO (optional) first, then artikel / warna / ukuran within it. */}
+                                    <div className="flex gap-2">
+                                        <div className="relative w-36 shrink-0 sm:w-44">
+                                            <ClipboardList className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                            <Input
+                                                value={woQuery}
+                                                onChange={(e) => setWoQuery(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        searchRef.current?.focus();
+                                                    }
+                                                }}
+                                                list="desk-wo-numbers"
+                                                placeholder="No. WO"
+                                                aria-label="Saring nomor WO"
+                                                inputMode="search"
+                                                enterKeyHint="next"
+                                                autoComplete="off"
+                                                className={cn("h-11 pl-8.5 text-base", woQuery && "pr-8 border-primary bg-primary/5")}
+                                            />
+                                            <datalist id="desk-wo-numbers">
+                                                {itemSearch.workOrderNumbers().map((number) => (
+                                                    <option key={number} value={number} />
+                                                ))}
+                                            </datalist>
+                                            {woQuery && (
+                                                <button
+                                                    type="button"
+                                                    aria-label="Hapus saringan WO"
+                                                    onClick={() => setWoQuery('')}
+                                                    className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="relative min-w-0 flex-1">
+                                            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                                            <Input
+                                                ref={searchRef}
+                                                value={itemQuery}
+                                                onChange={(e) => setItemQuery(e.target.value)}
+                                                onKeyDown={onSearchKey}
+                                                placeholder="Cari / scan artikel, warna, ukuran…"
+                                                aria-label="Cari barang gudang"
+                                                inputMode="search"
+                                                enterKeyHint="done"
+                                                autoComplete="off"
+                                                className="h-11 pl-9.5 pr-10 text-base"
+                                            />
+                                            {itemQuery && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    type="button"
+                                                    aria-label="Hapus pencarian"
+                                                    onClick={() => {
+                                                        setItemQuery('');
+                                                        searchRef.current?.focus();
+                                                    }}
+                                                    className="absolute top-1/2 right-1 size-9 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <X className="size-4" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        <div className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
+                                            {usual.length > 0 && !itemQuery && !woQuery
+                                                ? usual.map((name) => (
+                                                      <button
+                                                          key={name}
+                                                          type="button"
+                                                          onClick={() => setItemQuery(name)}
+                                                          className="inline-flex h-8 shrink-0 items-center rounded-full border border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary hover:bg-primary/10"
+                                                          title={`Biasa dibawa ${selectedTailor.name}`}
+                                                      >
+                                                          {name}
+                                                      </button>
+                                                  ))
+                                                : <p className="truncate text-xs text-muted-foreground">
+                                                      {itemSearch.isEmpty ? `${availableItems.length} barang di gudang` : `${resultCount} barang cocok`}
+                                                      {woQuery && itemGroups.length > 0 && ` · ${new Set(itemGroups.flatMap((group) => group.items.map((item) => item.work_order_number))).size} WO`}
+                                                      {itemSearch.target() && ' · tekan Enter untuk +1'}
+                                                  </p>}
+                                        </div>
+                                        <div role="group" aria-label="Kelompokkan" className="flex shrink-0 rounded-md bg-muted p-0.5 text-xs font-semibold">
+                                            {(['article', 'wo'] as const).map((value) => (
+                                                <button
+                                                    key={value}
+                                                    type="button"
+                                                    aria-pressed={grouping === value}
+                                                    onClick={() => setGrouping(value)}
+                                                    className={cn('h-7 rounded px-2.5', grouping === value ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground')}
+                                                >
+                                                    {value === 'article' ? 'Artikel' : 'WO'}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
                                 </div>
 
                                 {availableItems.length === 0 ? (
@@ -850,29 +954,30 @@ export default function DeskIndex({
                                         </Button>
                                     </EmptyState>
                                 ) : (
-                                    <div className="flex max-h-[560px] flex-col gap-4 overflow-y-auto pr-1">
-                                        {itemGroups.map(([number, items]) => (
-                                            <div
-                                                key={number}
-                                                className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/20 p-3 shadow-2xs"
-                                            >
-                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
-                                                    <h4 className="font-display font-bold text-foreground text-sm flex items-center gap-2">
-                                                        <ClipboardList className="size-3.5 text-primary" />
-                                                        {number}
+                                    // No inner scroll box: the page scrolls, the search bar above stays put.
+                                    <div className="flex flex-col gap-3">
+                                        {itemGroups.map((group) => (
+                                            <div key={group.key} className="flex flex-col gap-1.5">
+                                                <div className="flex items-center justify-between gap-2 px-1">
+                                                    <h4 className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-foreground">
+                                                        {grouping === 'article' ? <Shirt className="size-3.5 shrink-0 text-primary" /> : <ClipboardList className="size-3.5 shrink-0 text-primary" />}
+                                                        <span className="truncate">{group.title}</span>
                                                     </h4>
-                                                    {items[0].due_at && <ToneBadge tone="neutral">{dueLabel(items[0].due_at)}</ToneBadge>}
+                                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                                        {grouping === 'wo' && group.dueAt ? `${dueLabel(group.dueAt)} · ` : ''}
+                                                        {group.stock} pcs
+                                                    </span>
                                                 </div>
-                                                <div className="flex flex-col gap-2">
-                                                    {items.map((item) => (
-                                                        <DeskItemRow
-                                                            key={item.id}
-                                                            item={item}
-                                                            qty={cart.qtyOf(item.id)}
-                                                            onQty={(qty) => setCart(cart.withQty(item, qty))}
-                                                        />
-                                                    ))}
-                                                </div>
+                                                {group.items.map((item) => (
+                                                    <DeskItemRow
+                                                        key={item.id}
+                                                        item={item}
+                                                        qty={cart.qtyOf(item.id)}
+                                                        onQty={(qty) => setCart(cart.withQty(item, qty))}
+                                                        showArticle={grouping === 'wo'}
+                                                        showWorkOrder={grouping === 'article'}
+                                                    />
+                                                ))}
                                             </div>
                                         ))}
 
@@ -897,6 +1002,30 @@ export default function DeskIndex({
                     </Card>
                 )}
             </div>
+
+            {/* Basket bar above the phone menu: "Ambil" stays one tap away however far down the list you are. */}
+            {selectedTailor && cart.lines.length > 0 && (
+                <>
+                    <div className="h-16" aria-hidden />
+                    <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-card/95 px-3 py-2 shadow-[0_-4px_12px_rgb(0_0_0/0.08)] backdrop-blur lg:bottom-0 lg:left-[17rem]">
+                        <div className="mx-auto flex max-w-6xl items-center gap-2">
+                            <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0 text-muted-foreground" onClick={() => setCart(PickupCart.start(selectedTailor))} aria-label="Kosongkan keranjang">
+                                <X className="size-5" />
+                            </Button>
+                            <div className="min-w-0 flex-1 leading-tight">
+                                <p className="truncate font-bold">
+                                    {cart.totalQty} pcs · {cart.lines.length} barang
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">untuk {selectedTailor.name}</p>
+                            </div>
+                            <Button onClick={handleSavePickup} disabled={!cart.isReady || pickupBusy} className="h-10 shrink-0 gap-1.5 px-4 font-bold">
+                                <ShoppingBasket className="size-4" />
+                                Ambil {cart.totalQty} pcs
+                            </Button>
+                        </div>
+                    </div>
+                </>
+            )}
         </AppLayout>
     );
 }

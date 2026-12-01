@@ -3,7 +3,7 @@ import { ConfirmButton } from '@/components/confirm-button';
 import { ReportDefectSheet } from '@/components/sewing/desk/defect-sheets';
 import { QtyStepper } from '@/components/sewing/qty-stepper';
 import { Button } from '@/components/ui/button';
-import { variantLabel } from '@/lib/format';
+import { daysUntil, dueLabel, variantLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { floorActions } from '@/services/floor-actions';
 import type { PickupItemRecord, RevisionPartRecord, WorkOrderItemRecord } from '@/types/sewing';
@@ -139,74 +139,73 @@ export function DeskHoldingLine({ item, revisionParts }: { item: PickupItemRecor
     );
 }
 
-export function DeskItemRow({ item, qty, onQty }: { item: WorkOrderItemRecord; qty: number; onQty: (qty: number) => void }) {
+type DeskItemRowProps = {
+    item: WorkOrderItemRecord;
+    qty: number;
+    onQty: (qty: number) => void;
+    /** Hide the article name when the row sits under its article's header. */
+    showArticle?: boolean;
+    /** Show the WO number when rows are grouped per article. */
+    showWorkOrder?: boolean;
+};
+
+/**
+ * One warehouse line on the quick desk, one compact row: tap the row (or +1) to add a piece, "Semua" takes all.
+ * Once picked, a stepper replaces the buttons.
+ */
+export function DeskItemRow({ item, qty, onQty, showArticle = true, showWorkOrder = false }: DeskItemRowProps) {
     const selected = qty > 0;
+    const due = dueLabel(item.due_at);
+    const overdue = item.due_at ? daysUntil(item.due_at) < 0 : false;
+    const variant = variantLabel(item.color, item.size) || 'Tanpa varian';
+    const addOne = () => onQty(Math.min(item.available_qty, qty + 1));
 
     return (
-        <Card asChild>
-            <div
-                className={cn(
-                    'flex flex-wrap items-center justify-between gap-3 border p-3.5 transition-all duration-200',
-                    selected
-                        ? 'border-primary bg-primary/10 ring-2 ring-primary/20 '
-                        : 'border-border/60 bg-card hover:border-primary/40 hover:shadow-2xs',
-                )}
+        <div
+            className={cn(
+                'flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors',
+                selected ? 'border-primary bg-primary/10 ring-1 ring-primary/20' : 'border-border/60 bg-card hover:border-primary/40',
+            )}
+        >
+            <button
+                type="button"
+                onClick={addOne}
+                disabled={qty >= item.available_qty}
+                className="min-w-0 flex-1 py-0.5 text-left disabled:cursor-default"
+                aria-label={`Tambah 1 ${item.article_name} ${variant}`}
             >
-                <div className="min-w-0 flex-1">
-                    <p className="font-bold text-sm text-foreground">{item.article_name}</p>
-                    <p className="text-xs text-muted-foreground font-semibold mt-0.5">{variantLabel(item.color, item.size)}</p>
-                    <p className="text-[11px] text-muted-foreground mt-1">
-                        Stok gudang: <strong className="text-stage-ready font-extrabold">{item.available_qty} pcs</strong>
-                    </p>
-                </div>
+                <p className="truncate text-sm font-bold text-foreground">
+                    {showArticle && <span>{item.article_name} · </span>}
+                    <span className={cn(showArticle && 'font-semibold text-muted-foreground')}>{variant}</span>
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                    {showWorkOrder && item.work_order_number && <span>{item.work_order_number} · </span>}
+                    {due && <span className={cn(overdue && 'font-semibold text-destructive')}>{due} · </span>}
+                    stok <strong className="font-extrabold text-stage-ready">{item.available_qty}</strong>
+                </p>
+            </button>
 
-                {selected ? (
-                    <div className="flex items-center gap-2">
-                        <QtyStepper value={qty} min={0} max={item.available_qty} onChange={onQty} label={`Jumlah ${item.article_name}`} />
-                        {qty < item.available_qty && (
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs font-semibold"
-                                onClick={() => onQty(item.available_qty)}
-                            >
-                                Semua
-                            </Button>
-                        )}
-                    </div>
-                ) : (
-                    <div className="flex items-center gap-1.5">
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 text-xs font-semibold hover:border-primary hover:text-primary transition-all "
-                            onClick={() => onQty(1)}
-                        >
-                            +1
+            {selected ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                    <QtyStepper value={qty} min={0} max={item.available_qty} onChange={onQty} label={`Jumlah ${item.article_name}`} className="gap-1 [&_button]:size-8 [&_input]:h-8 [&_input]:w-12" />
+                    {qty < item.available_qty && (
+                        <Button size="sm" variant="outline" className="h-8 px-2 text-xs font-semibold" onClick={() => onQty(item.available_qty)}>
+                            Semua
                         </Button>
-                        {item.available_qty >= 5 && (
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs font-semibold hover:border-primary hover:text-primary transition-all "
-                                onClick={() => onQty(5)}
-                            >
-                                +5
-                            </Button>
-                        )}
-                        {item.available_qty > 1 && (
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                className="h-8 text-xs font-bold transition-all "
-                                onClick={() => onQty(item.available_qty)}
-                            >
-                                Semua ({item.available_qty})
-                            </Button>
-                        )}
-                    </div>
-                )}
-            </div>
-        </Card>
+                    )}
+                </div>
+            ) : (
+                <div className="flex shrink-0 items-center gap-1.5">
+                    <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs font-semibold hover:border-primary hover:text-primary" onClick={() => onQty(1)}>
+                        +1
+                    </Button>
+                    {item.available_qty > 1 && (
+                        <Button size="sm" variant="secondary" className="h-8 px-2.5 text-xs font-bold" onClick={() => onQty(item.available_qty)}>
+                            Semua {item.available_qty}
+                        </Button>
+                    )}
+                </div>
+            )}
+        </div>
     );
 }
