@@ -145,6 +145,11 @@ class ReceivePackingWorkOrderAction
                 $article->packing_article_id = $packingArticleId;
             }
 
+            // packingv2 sumber resmi nama brand: ikut ejaan terbaru (mis. "Boeboe" diganti "BoeBoe").
+            if ($brandName !== null) {
+                $article->brand_name = $brandName;
+            }
+
             // packingv2 sumber resmi jenis kain: ikut perbarui kalau dikirim.
             if ($fabricType !== null) {
                 $article->fabric_type = $fabricType;

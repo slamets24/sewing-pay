@@ -1,7 +1,6 @@
-import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
-import { QtyStepper } from '@/components/sewing/qty-stepper';
+import { WarehouseItemPicker } from '@/components/sewing/desk/warehouse-item-picker';
 import { PageIntro, Section } from '@/components/sewing/section';
 import { StickyBar } from '@/components/sewing/sticky-bar';
 import { ToneBadge } from '@/components/sewing/tone-badge';
@@ -10,7 +9,6 @@ import { Input } from '@/components/ui/input';
 import { PickupCart } from '@/domain/production/pickup-cart';
 import { NowDateTimeInput } from '@/components/sewing/now-datetime-input';
 import AppLayout from '@/layouts/app-layout';
-import { dueLabel, variantLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { FloorActions } from '@/services/floor-actions';
 import type { TailorRecord, WorkOrderItemRecord } from '@/types/sewing';
@@ -27,7 +25,6 @@ type CreateProps = {
 
 export default function PickupCreate({ tailors, availableItems, presetTailorId }: CreateProps) {
     const [cart, setCart] = useState(() => PickupCart.start(tailors.find((tailor) => tailor.id === presetTailorId) ?? null));
-    const [query, setQuery] = useState('');
     const [tailorQuery, setTailorQuery] = useState('');
     const [processing, setProcessing] = useState(false);
 
@@ -38,21 +35,6 @@ export default function PickupCreate({ tailors, availableItems, presetTailorId }
 
         return needle ? tailors.filter((t) => `${t.name} ${t.code ?? ''}`.toLowerCase().includes(needle)) : tailors;
     }, [tailors, tailorQuery]);
-
-    const groups = useMemo(() => {
-        const needle = query.toLowerCase().trim();
-        const matches = availableItems.filter((item) =>
-            needle ? `${item.article_name} ${item.color ?? ''} ${item.size ?? ''} ${item.work_order_number ?? ''}`.toLowerCase().includes(needle) : true,
-        );
-        const byWorkOrder = new Map<string, WorkOrderItemRecord[]>();
-
-        for (const item of matches) {
-            const key = item.work_order_number ?? '-';
-            byWorkOrder.set(key, [...(byWorkOrder.get(key) ?? []), item]);
-        }
-
-        return [...byWorkOrder.entries()];
-    }, [availableItems, query]);
 
     const submit = () =>
         router.post(route('pickups.store'), cart.toPayload(), {
@@ -127,40 +109,9 @@ export default function PickupCreate({ tailors, availableItems, presetTailorId }
                     )}
                 </Section>
 
-                <Section title="2. Barang yang dibawa" icon={ShoppingBasket}>
-                    <div className="mb-4 flex flex-col gap-3">
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground" />
-                            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari artikel, warna, atau nomor WO…" className="pl-10" />
-                        </div>
-                    </div>
-
-                    {availableItems.length === 0 ? (
-                        <EmptyState className="text-base">
-                            Gudang kosong. Catat dulu hancaan yang masuk di halaman WO.
-                            <Button asChild variant="outline">
-                                <Link href={route('work-orders.index')}>
-                                    <ClipboardList />
-                                    Buka WO
-                                </Link>
-                            </Button>
-                        </EmptyState>
-                    ) : (
-                        <div className="flex flex-col gap-5">
-                            {groups.map(([number, items]) => (
-                                <div key={number} className="flex flex-col gap-2">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <h3 className="font-display text-xl font-bold">{number}</h3>
-                                        {items[0].due_at && <ToneBadge tone="neutral">{dueLabel(items[0].due_at)}</ToneBadge>}
-                                    </div>
-                                    {items.map((item) => (
-                                        <ItemRow key={item.id} item={item} qty={cart.qtyOf(item.id)} onQty={(qty) => setCart(cart.withQty(item, qty))} />
-                                    ))}
-                                </div>
-                            ))}
-                            {groups.length === 0 && <EmptyState>Tidak ada barang yang cocok dengan pencarian.</EmptyState>}
-                        </div>
-                    )}
+                {/* overflow-visible so the search bar can stick under the header while the list scrolls. */}
+                <Section title="2. Barang yang dibawa" icon={ShoppingBasket} className="overflow-visible">
+                    <WarehouseItemPicker items={availableItems} cart={cart} onCart={setCart} />
                 </Section>
 
                 <Section title="3. Keterangan (opsional)" icon={ClipboardList}>
@@ -191,40 +142,5 @@ export default function PickupCreate({ tailors, availableItems, presetTailorId }
                 </Button>
             </StickyBar>
         </AppLayout>
-    );
-}
-
-function ItemRow({ item, qty, onQty }: { item: WorkOrderItemRecord; qty: number; onQty: (qty: number) => void }) {
-    const selected = qty > 0;
-
-    return (
-        <Card asChild>
-            <div className={cn('flex flex-wrap items-center gap-3 border bg-card p-3', selected && 'border-primary bg-primary/10')}>
-                <div className="min-w-0 flex-1">
-                    <p className="text-lg font-bold">{item.article_name}</p>
-                    <p className="text-base">{variantLabel(item.color, item.size)}</p>
-                    <p className="text-sm text-muted-foreground">
-                        Di gudang: <span className="font-bold text-stage-ready">{item.available_qty} pcs</span>
-                    </p>
-                </div>
-                {selected ? (
-                    <div className="flex items-center gap-2">
-                        <QtyStepper value={qty} min={0} max={item.available_qty} onChange={onQty} label={`Jumlah ${item.article_name}`} />
-                        {qty < item.available_qty && (
-                            <Button variant="outline" onClick={() => onQty(item.available_qty)}>
-                                Semua
-                            </Button>
-                        )}
-                    </div>
-                ) : (
-                    <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => onQty(1)}>
-                            Ambil 1
-                        </Button>
-                        {item.available_qty > 1 && <Button onClick={() => onQty(item.available_qty)}>Semua ({item.available_qty})</Button>}
-                    </div>
-                )}
-            </div>
-        </Card>
     );
 }

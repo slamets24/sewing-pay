@@ -8,10 +8,10 @@ type Line = NonNullable<WorkOrderSummary['article_lines']>[number];
 export const NO_BRAND = 'Tanpa brand';
 
 /**
- * One spelling per brand: "Azzahra", "AZZAHRA" and " azzahra " are the same brand. Brand names in packingv2 were
- * renamed to capitals, while older articles still carry the old spelling, so everything is shown in capitals.
+ * Brand as shown in packingv2. The server already sends one spelling per brand (the newest one, so "Azzahra" and
+ * "AZZAHRA" don't become two tabs); here only stray spaces are tidied.
  */
-export const normalizeBrand = (brand: string | null | undefined) => brand?.replace(/\s+/g, ' ').trim().toLocaleUpperCase('id') || NO_BRAND;
+export const normalizeBrand = (brand: string | null | undefined) => brand?.replace(/\s+/g, ' ').trim() || NO_BRAND;
 
 /** Brand of one article line, as written in the article master (packingv2). */
 export const brandOf = (line: Line) => normalizeBrand(line.brand);

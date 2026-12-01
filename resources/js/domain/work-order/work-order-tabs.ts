@@ -60,7 +60,7 @@ const byDeadline = (a: WorkOrderSummary, b: WorkOrderSummary): number => {
 export class WorkOrderBoard {
     constructor(private readonly workOrders: WorkOrderSummary[]) {}
 
-    /** Tabs with counts: Semua (berjalan), one per brand that has running WOs (most WOs first), Selesai. */
+    /** Tabs with counts: Semua (berjalan), one per brand that has running WOs (A–Z), Selesai. */
     tabs(): { value: WorkOrderTab; label: string; count: number }[] {
         const open = this.workOrders.filter((workOrder) => !workOrder.is_done);
         const perBrand = new Map<string, number>();
@@ -69,8 +69,9 @@ export class WorkOrderBoard {
             for (const brand of brandsOfWorkOrder(workOrder)) perBrand.set(brand, (perBrand.get(brand) ?? 0) + 1);
         }
 
-        const brands = [...perBrand.entries()].sort(([nameA, countA], [nameB, countB]) =>
-            nameA === NO_BRAND ? 1 : nameB === NO_BRAND ? -1 : countB - countA || nameA.localeCompare(nameB, 'id'),
+        // A–Z like the WO list in packingv2; "Tanpa brand" last.
+        const brands = [...perBrand.entries()].sort(([nameA], [nameB]) =>
+            nameA === NO_BRAND ? 1 : nameB === NO_BRAND ? -1 : nameA.localeCompare(nameB, 'id', { sensitivity: 'base' }),
         );
 
         return [

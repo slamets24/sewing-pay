@@ -9,10 +9,13 @@ use App\Models\VendorJob;
 use App\Models\VendorJobReturn;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
+use App\Support\Catalog\BrandNames;
 
 /** Shapes work orders and their lines for the Inertia pages. Expects `items.article` / `items.variant` loaded. */
 class WorkOrderPresenter
 {
+    public function __construct(private readonly BrandNames $brands = new BrandNames) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -39,7 +42,7 @@ class WorkOrderPresenter
                 ->groupBy('article_id')
                 ->map(fn ($group) => [
                     'name' => $group->first()->article?->name ?? '-',
-                    'brand' => $group->first()->article?->brand_name ?: null,
+                    'brand' => $this->brands->display($group->first()->article?->brand_name),
                     'processes' => $group->first()->article?->processNames() ?? [],
                     'qty' => (int) $group->sum('planned_qty'),
                     'warehouse_qty' => (int) $group->sum(fn (WorkOrderItem $item) => $item->availableQty()),
