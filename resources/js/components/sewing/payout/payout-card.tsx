@@ -10,13 +10,13 @@ import { ChevronRight, Shirt, Users } from 'lucide-react';
 import { PayoutStatusBadge } from './payout-status-badge';
 
 /** One pay run in the history list; the whole card opens its detail page. */
-export function PayoutCard({ payout }: { payout: PayoutSummary }) {
+export function PayoutCard({ payout, href, peopleLabel = 'penjahit' }: { payout: PayoutSummary; href?: string; peopleLabel?: string }) {
     const record = new PayoutRecord(payout);
 
     return (
         <Card asChild>
             <Link
-                href={route('payouts.show', payout.id)}
+                href={href ?? route('payouts.show', payout.id)}
                 className={cn(
                     'flex h-full flex-col gap-3 border border-t-4 bg-card p-4 transition-colors hover:bg-accent/40 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none',
                     ToneStyle.topBorder(record.tone),
@@ -35,7 +35,7 @@ export function PayoutCard({ payout }: { payout: PayoutSummary }) {
                 <p className="flex flex-wrap gap-x-5 gap-y-1 text-base">
                     <span className="inline-flex items-center gap-1.5">
                         <Users className="size-5 text-muted-foreground" aria-hidden />
-                        <span className="font-semibold tabular">{payout.total_tailors}</span> penjahit
+                        <span className="font-semibold tabular">{payout.total_tailors}</span> {peopleLabel}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                         <Shirt className="size-5 text-muted-foreground" aria-hidden />

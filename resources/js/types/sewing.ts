@@ -439,3 +439,45 @@ export type ManagedUserRecord = {
 };
 
 export type SelectOption = { value: string; label: string };
+
+/** Ambilan / sisa di tangan makloon per WO + artikel + warna/ukuran. */
+export type MakloonPieceRow = {
+    wo_number: string | null;
+    article: string;
+    color: string | null;
+    size: string | null;
+    qty: number;
+    /** Tanggal ambil paling awal (YYYY-MM-DD). */
+    since: string | null;
+};
+
+/** Satu slip di pencairan makloon berkala (MakloonPayoutPresenter::slip). */
+export type MakloonSlipRecord = {
+    id: number;
+    code: string;
+    status: 'draft' | 'paid';
+    is_paid: boolean;
+    paid_at: string | null;
+    tailor: { id: number; name: string; code: string | null; whatsapp_number: string | null };
+    delivered_qty: number;
+    picked_qty: number;
+    holding_qty: number;
+    gross_amount: number;
+    adjustment_amount: number;
+    net_amount: number;
+    payment_method: string | null;
+    notes: string | null;
+    lines: {
+        id: number;
+        wo_number: string | null;
+        article: string;
+        color: string | null;
+        size: string | null;
+        qty: number;
+        rate: number;
+        subtotal: number;
+        delivered_at: string;
+    }[];
+    picked: MakloonPieceRow[];
+    holding: MakloonPieceRow[];
+};

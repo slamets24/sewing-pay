@@ -24,6 +24,9 @@ class OpsewSettings
     /** Lama satu periode gajian (hari), bawaan 2 minggu. */
     public const DEFAULT_PAYOUT_PERIOD_DAYS = 14;
 
+    /** Lama satu periode pencairan makloon (hari), bawaan mingguan. */
+    public const DEFAULT_MAKLOON_PERIOD_DAYS = 7;
+
     /** Metode hitung saran tarif dari rata-rata tiap sample (warna/pcs). */
     public const BENCHMARK_METHODS = [
         'three_points' => 'Rata-rata tercepat, sedang, dan terlambat',
@@ -176,7 +179,19 @@ class OpsewSettings
 
     public function savePayoutPeriodDays(int $days, ?int $userId = null): void
     {
-        $this->store(self::PAYOUT_PERIOD_KEY, ['days' => $days], $userId);
+        $this->store(self::PAYOUT_PERIOD_KEY, [...$this->stored(self::PAYOUT_PERIOD_KEY), 'days' => $days], $userId);
+    }
+
+    public function makloonPeriodDays(): int
+    {
+        $days = (int) ($this->stored(self::PAYOUT_PERIOD_KEY)['makloon_days'] ?? self::DEFAULT_MAKLOON_PERIOD_DAYS);
+
+        return $days > 0 ? $days : self::DEFAULT_MAKLOON_PERIOD_DAYS;
+    }
+
+    public function saveMakloonPeriodDays(int $days, ?int $userId = null): void
+    {
+        $this->store(self::PAYOUT_PERIOD_KEY, [...$this->stored(self::PAYOUT_PERIOD_KEY), 'makloon_days' => $days], $userId);
     }
 
     public function slipMessageTemplate(): string

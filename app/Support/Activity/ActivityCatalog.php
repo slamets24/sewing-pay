@@ -73,6 +73,12 @@ final class ActivityCatalog
         'payout-slips.paid' => 'Tandai slip dibayar',
         'makloon-payments.store' => 'Buat pembayaran maklun',
         'makloon-payments.destroy' => 'Hapus pembayaran maklun',
+        'makloon-payouts.store' => 'Buat pencairan makloon',
+        'makloon-payouts.regenerate' => 'Hitung ulang pencairan makloon',
+        'makloon-payouts.paid' => 'Bayar semua slip makloon',
+        'makloon-payouts.destroy' => 'Hapus draft pencairan makloon',
+        'makloon-slips.update' => 'Ubah potongan slip makloon',
+        'makloon-slips.paid' => 'Bayar slip makloon',
 
         'articles.store' => 'Tambah artikel',
         'articles.update' => 'Ubah artikel / tarif',

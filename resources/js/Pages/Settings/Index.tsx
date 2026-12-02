@@ -35,6 +35,7 @@ type SettingsProps = {
     meal: MealSettings;
     workHours: WorkHours;
     payoutPeriodDays: number;
+    makloonPeriodDays: number;
     benchmark: BenchmarkRules;
     benchmarkMethods: Option[];
     roundingOptions: number[];
@@ -68,6 +69,7 @@ export default function SettingsIndex({
     meal,
     workHours,
     payoutPeriodDays,
+    makloonPeriodDays,
     benchmark,
     benchmarkMethods,
     roundingOptions,
@@ -83,7 +85,7 @@ export default function SettingsIndex({
             <div className="flex flex-col gap-5">
                 <MealSettingsSection settings={meal} updatedAt={updatedAt.meal_allowance} />
                 <WorkHoursSection settings={workHours} updatedAt={updatedAt.work_hours} />
-                <PayoutPeriodSection days={payoutPeriodDays} updatedAt={updatedAt.payout_period} />
+                <PayoutPeriodSection days={payoutPeriodDays} makloonDays={makloonPeriodDays} updatedAt={updatedAt.payout_period} />
                 <BenchmarkSection
                     rules={benchmark}
                     methods={benchmarkMethods}
@@ -377,18 +379,21 @@ function WorkHoursSection({ settings, updatedAt }: { settings: WorkHours; update
     );
 }
 
-/** Lama satu periode gajian: usulan rentang "dari – sampai" saat membuat pencairan. */
-function PayoutPeriodSection({ days, updatedAt }: { days: number; updatedAt?: string | null }) {
+/** Lama satu periode gajian (internal) dan pencairan makloon: usulan rentang "dari – sampai" saat membuat pencairan. */
+function PayoutPeriodSection({ days, makloonDays, updatedAt }: { days: number; makloonDays: number; updatedAt?: string | null }) {
     const fieldId = useId();
     const [value, setValue] = useState(days);
+    const [makloonValue, setMakloonValue] = useState(makloonDays);
     const [busy, setBusy] = useState(false);
 
     const save = () =>
         router.put(
             route('settings.payout-period'),
-            { days: value },
+            { days: value, makloon_days: makloonValue },
             { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onError: showFirstError },
         );
+
+    const hint = (n: number) => (n === 14 ? '(2 minggu)' : n === 7 ? '(1 minggu)' : '');
 
     return (
         <Section
@@ -397,9 +402,9 @@ function PayoutPeriodSection({ days, updatedAt }: { days: number; updatedAt?: st
             description="Saat membuat pencairan, tanggal mulai otomatis sehari setelah pencairan terakhir, dan tanggal sampai = mulai + lama periode. Tanggalnya tetap bisa diubah."
             actions={<UpdatedAt value={updatedAt} />}
         >
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
                 <div className="flex flex-col gap-1">
-                    <Label htmlFor={`${fieldId}-days`}>Lama periode</Label>
+                    <Label htmlFor={`${fieldId}-days`}>Gaji penjahit internal</Label>
                     <div className="flex items-center gap-2">
                         <Input
                             id={`${fieldId}-days`}
@@ -410,10 +415,25 @@ function PayoutPeriodSection({ days, updatedAt }: { days: number; updatedAt?: st
                             onChange={(e) => setValue(numberOrZero(e.target.value))}
                             className="h-9 w-24 tabular"
                         />
-                        <span className="text-sm text-muted-foreground">hari {value === 14 ? '(2 minggu)' : value === 7 ? '(1 minggu)' : ''}</span>
+                        <span className="text-sm text-muted-foreground">hari {hint(value)}</span>
                     </div>
                 </div>
-                <Button type="button" size="sm" className="h-9 sm:ml-auto" onClick={save} disabled={busy || value < 1}>
+                <div className="flex flex-col gap-1">
+                    <Label htmlFor={`${fieldId}-makloon-days`}>Pencairan makloon</Label>
+                    <div className="flex items-center gap-2">
+                        <Input
+                            id={`${fieldId}-makloon-days`}
+                            type="number"
+                            min={1}
+                            max={62}
+                            value={makloonValue}
+                            onChange={(e) => setMakloonValue(numberOrZero(e.target.value))}
+                            className="h-9 w-24 tabular"
+                        />
+                        <span className="text-sm text-muted-foreground">hari {hint(makloonValue)}</span>
+                    </div>
+                </div>
+                <Button type="button" size="sm" className="h-9 sm:ml-auto" onClick={save} disabled={busy || value < 1 || makloonValue < 1}>
                     <Save className="size-4" />
                     {busy ? 'Menyimpan…' : 'Simpan periode'}
                 </Button>

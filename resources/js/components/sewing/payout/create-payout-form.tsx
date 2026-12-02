@@ -19,11 +19,18 @@ export function CreatePayoutForm({
     draft,
     nextPeriod,
     oldestUnpaidDate,
+    storeRoute = 'payouts.store',
+    showRoute = 'payouts.show',
+    notesPlaceholder = 'Misal: gajian minggu pertama Oktober',
 }: {
     hasDraft: boolean;
     draft: PayoutSummary | null;
     nextPeriod: NextPayoutPeriod;
     oldestUnpaidDate: string | null;
+    /** Dipakai juga untuk pencairan makloon (route berbeda, bentuk data sama). */
+    storeRoute?: string;
+    showRoute?: string;
+    notesPlaceholder?: string;
 }) {
     const form = useForm({ period_start: nextPeriod.start, cutoff_date: nextPeriod.end, notes: '' });
     const locked = hasDraft;
@@ -36,7 +43,7 @@ export function CreatePayoutForm({
         event.preventDefault();
         if (locked) return;
 
-        form.post(route('payouts.store'), { preserveScroll: true });
+        form.post(route(storeRoute), { preserveScroll: true });
     };
 
     return (
@@ -51,7 +58,7 @@ export function CreatePayoutForm({
                                 Draft <span className="font-semibold">{draft.code}</span> ({draft.period_label ?? `s.d. ${formatDate(draft.cutoff_date)}`}) belum selesai dibayar.
                             </p>
                             <Button asChild variant="outline" className="mt-2">
-                                <Link href={route('payouts.show', draft.id)}>
+                                <Link href={route(showRoute, draft.id)}>
                                     <ArrowRight />
                                     Buka draft {draft.code}
                                 </Link>
@@ -89,7 +96,7 @@ export function CreatePayoutForm({
                         id="payout_notes"
                         value={form.data.notes}
                         maxLength={500}
-                        placeholder="Misal: gajian minggu pertama Oktober"
+                        placeholder={notesPlaceholder}
                         onChange={(event) => form.setData('notes', event.target.value)}
                     />
                 </FormField>

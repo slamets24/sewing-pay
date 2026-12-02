@@ -3,13 +3,15 @@
 use App\Enums\Ability;
 use App\Http\Controllers\Sewing\ActivityLogController;
 use App\Http\Controllers\Sewing\ArticleController;
+use App\Http\Controllers\Sewing\ConnectionTestController;
 use App\Http\Controllers\Sewing\CuttingReceiptController;
 use App\Http\Controllers\Sewing\DeliveryController;
 use App\Http\Controllers\Sewing\HancaanReceiptController;
 use App\Http\Controllers\Sewing\MakloonPaymentController;
+use App\Http\Controllers\Sewing\MakloonPayoutController;
+use App\Http\Controllers\Sewing\MakloonStatsController;
 use App\Http\Controllers\Sewing\ManagedUserController;
 use App\Http\Controllers\Sewing\OverviewController;
-use App\Http\Controllers\Sewing\ConnectionTestController;
 use App\Http\Controllers\Sewing\PackingWorkOrderPullController;
 use App\Http\Controllers\Sewing\PayoutController;
 use App\Http\Controllers\Sewing\PickupController;
@@ -153,6 +155,17 @@ Route::middleware('auth')->group(function () {
     Route::delete('/gaji/{payout}/hapus-total', [PayoutController::class, 'forceDestroy'])->name('payouts.force-destroy')->middleware('can:'.Ability::PayoutsForceDelete->value);
     Route::patch('/slip/{slip}', [PayoutController::class, 'updateSlip'])->name('payout-slips.update')->middleware('can:'.Ability::PayoutsManage->value);
     Route::post('/slip/{slip}/bayar', [PayoutController::class, 'markSlipPaid'])->name('payout-slips.paid')->middleware('can:'.Ability::PayoutsPay->value);
+
+    // Pencairan makloon per periode (seperti gaji internal, tanpa HR) + statistik khusus makloon.
+    Route::get('/pencairan-maklun', [MakloonPayoutController::class, 'index'])->name('makloon-payouts.index')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::post('/pencairan-maklun', [MakloonPayoutController::class, 'store'])->name('makloon-payouts.store')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::get('/pencairan-maklun/{makloonPayout}', [MakloonPayoutController::class, 'show'])->name('makloon-payouts.show')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::post('/pencairan-maklun/{makloonPayout}/hitung-ulang', [MakloonPayoutController::class, 'regenerate'])->name('makloon-payouts.regenerate')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::post('/pencairan-maklun/{makloonPayout}/bayar-semua', [MakloonPayoutController::class, 'markAllPaid'])->name('makloon-payouts.paid')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::delete('/pencairan-maklun/{makloonPayout}', [MakloonPayoutController::class, 'destroy'])->name('makloon-payouts.destroy')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::patch('/slip-maklun/{makloonPayment}', [MakloonPayoutController::class, 'updateSlip'])->name('makloon-slips.update')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::post('/slip-maklun/{makloonPayment}/bayar', [MakloonPayoutController::class, 'markSlipPaid'])->name('makloon-slips.paid')->middleware('can:'.Ability::MakloonPaymentsManage->value);
+    Route::get('/statistik-maklun', [MakloonStatsController::class, 'index'])->name('makloon-stats.index')->middleware('can:'.Ability::MakloonPaymentsManage->value);
 
     Route::get('/pembayaran-maklun', [MakloonPaymentController::class, 'index'])->name('makloon-payments.index')->middleware('can:'.Ability::MakloonPaymentsManage->value);
     Route::get('/pembayaran-maklun/baru', [MakloonPaymentController::class, 'create'])->name('makloon-payments.create')->middleware('can:'.Ability::MakloonPaymentsManage->value);

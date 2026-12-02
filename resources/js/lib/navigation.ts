@@ -12,6 +12,7 @@ import {
     Scissors,
     Settings2,
     Shirt,
+    TrendingUp,
     Truck,
     UserCog,
     Users,
@@ -70,7 +71,9 @@ const TAILOR_ITEMS: NavItem[] = [
 // 4. Keuangan & Gaji
 const PAYROLL_ITEMS: NavItem[] = [
     item('Gaji Penjahit', 'payouts.index', Wallet, 'payouts.view', 'payouts.*'),
-    item('Pembayaran Maklun', 'makloon-payments.index', Receipt, 'makloon-payments.manage', 'makloon-payments.*'),
+    // Pencairan per periode (halaman utama) + bayar per setoran (cara lama) tetap satu menu.
+    item('Pembayaran Maklun', 'makloon-payouts.index', Receipt, 'makloon-payments.manage', 'makloon-pay*'),
+    item('Statistik Makloon', 'makloon-stats.index', TrendingUp, 'makloon-payments.manage', 'makloon-stats.*'),
 ];
 
 // 5. Master Data & Pengaturan

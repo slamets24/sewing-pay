@@ -31,6 +31,7 @@ class SettingsController extends Controller
             'meal' => $this->mealPolicy->settings(),
             'workHours' => $this->settings->workHours(),
             'payoutPeriodDays' => $this->settings->payoutPeriodDays(),
+            'makloonPeriodDays' => $this->settings->makloonPeriodDays(),
             'benchmark' => $this->settings->benchmark(),
             'benchmarkMethods' => collect(OpsewSettings::BENCHMARK_METHODS)->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values(),
             'roundingOptions' => OpsewSettings::ROUNDING_OPTIONS,
@@ -147,9 +148,17 @@ class SettingsController extends Controller
     {
         $validated = $request->validate([
             'days' => ['required', 'integer', 'min:1', 'max:62'],
+            // Periode pencairan makloon (opsional, form lama hanya mengirim periode gaji internal).
+            'makloon_days' => ['nullable', 'integer', 'min:1', 'max:62'],
         ]);
 
         $this->settings->savePayoutPeriodDays((int) $validated['days'], $request->user()->id);
+
+        if (isset($validated['makloon_days'])) {
+            $this->settings->saveMakloonPeriodDays((int) $validated['makloon_days'], $request->user()->id);
+
+            return back()->with('status', "Periode disimpan: gaji internal {$validated['days']} hari, makloon {$validated['makloon_days']} hari.");
+        }
 
         return back()->with('status', "Periode gajian disimpan: {$validated['days']} hari.");
     }
