@@ -97,6 +97,42 @@ class PackingArticleProcessTest extends TestCase
         $this->assertSame([], $article->fresh()->processNames());
     }
 
+    public function test_article_sync_updates_brand_and_category_for_existing_allocations(): void
+    {
+        $article = $this->packingArticle(602, 'Scarf', []);
+        $article->update(['brand_name' => 'AZZAHRA', 'category_name' => 'Lama']);
+
+        $this->withHeaders(['X-Api-Key' => self::KEY])
+            ->postJson('/api/v1/packing/articles/sync', [
+                'articles' => [['packing_article_id' => 602, 'brand_name' => 'Azzahra', 'category_name' => 'Baru']],
+            ])
+            ->assertOk();
+
+        $this->assertSame('Azzahra', $article->fresh()->brand_name);
+        $this->assertSame('Baru', $article->fresh()->category_name);
+    }
+
+    public function test_repeated_work_order_push_updates_article_brand_used_by_existing_line(): void
+    {
+        $order = $this->workOrder(null);
+        $this->withHeaders(['X-Api-Key' => self::KEY])
+            ->putJson('/api/v1/packing/work-orders/8', $order)->assertCreated();
+        $existingItem = WorkOrderItem::query()->sole();
+        $existingItem->update(['cutting_qty' => 7, 'received_qty' => 3]);
+
+        $order['items'][0]['brand_name'] = 'Loka Baru';
+        $order['items'][0]['article_name'] = 'Gamis Mawar Baru';
+        $this->withHeaders(['X-Api-Key' => self::KEY])
+            ->putJson('/api/v1/packing/work-orders/8', $order)->assertOk();
+
+        $item = WorkOrderItem::query()->with('article')->sole();
+        $this->assertSame('Loka Baru', $item->article->brand_name);
+        $this->assertSame('Gamis Mawar Baru', $item->article->name);
+        $this->assertSame($existingItem->id, $item->id);
+        $this->assertSame(7, $item->cutting_qty);
+        $this->assertSame(3, $item->received_qty);
+    }
+
     public function test_article_sync_rejects_invalid_processes(): void
     {
         $this->withHeaders(['X-Api-Key' => self::KEY])

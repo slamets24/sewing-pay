@@ -10,6 +10,31 @@ class HancaanDistributionTest extends TestCase
 {
     use RefreshDatabase, SewingTestHelpers;
 
+    public function test_report_merges_brand_spellings_and_uses_the_newest_name(): void
+    {
+        $admin = $this->warehouseAdmin();
+        $old = $this->article('Marina');
+        $old->forceFill(['brand_name' => 'AZZAHRA', 'updated_at' => now()->subMonth()])->saveQuietly();
+        $new = $this->article('Gamita');
+        $new->forceFill(['brand_name' => ' Azzahra ', 'updated_at' => now()])->saveQuietly();
+        $tailor = $this->tailor(name: 'Bu Siti');
+
+        foreach ([$old, $new] as $article) {
+            $item = $this->readyItem(qty: 10, article: $article);
+            $this->actingAs($admin)->post(route('pickups.store'), ['tailor_id' => $tailor->id, 'items' => [
+                ['work_order_item_id' => $item->id, 'qty' => 3],
+            ]])->assertSessionHasNoErrors();
+        }
+
+        $this->actingAs($this->owner())->get(route('production-reports.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('distribution.brands', 1)
+                ->where('distribution.brands.0.name', 'Azzahra')
+                ->where('distribution.brands.0.qty', 6)
+                ->where('distribution.tailors.0.segments.b0.qty', 6));
+    }
+
     public function test_report_shares_pickups_per_tailor_per_brand(): void
     {
         $admin = $this->warehouseAdmin();

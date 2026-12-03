@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PickupItem;
 use App\Models\Revision;
 use App\Models\SewingDelivery;
+use App\Support\Catalog\BrandNames;
 use BackedEnum;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -223,22 +224,23 @@ class ProductionReportController extends Controller
             ->selectRaw('SUM(pickup_items.qty) as qty, SUM(pickup_items.qty * pickup_items.sewing_rate) as amount')
             ->get();
 
-        $brandName = fn ($row): string => trim((string) $row->brand_name) !== '' ? trim((string) $row->brand_name) : 'Tanpa brand';
+        $brandNames = new BrandNames;
+        $brandKey = fn ($row): string => BrandNames::key($row->brand_name) ?: 'Tanpa brand';
 
         // Urutan brand tetap (terbanyak dulu) supaya warna tiap brand tidak berubah saat filter diganti.
-        $brandTotals = $rows->groupBy($brandName)->map(fn ($group) => (int) $group->sum('qty'))->sortDesc();
+        $brandTotals = $rows->groupBy($brandKey)->map(fn ($group) => (int) $group->sum('qty'))->sortDesc();
         $named = $brandTotals->keys()->take(self::DISTRIBUTION_BRANDS)->values();
         $keyOf = fn (string $name): string => $named->contains($name) ? 'b'.$named->search($name) : 'other';
 
-        $brands = $named->map(fn (string $name, int $index) => ['key' => 'b'.$index, 'name' => $name, 'qty' => $brandTotals[$name]])->all();
+        $brands = $named->map(fn (string $name, int $index) => ['key' => 'b'.$index, 'name' => $brandNames->display($name) ?? 'Tanpa brand', 'qty' => $brandTotals[$name]])->all();
         if ($brandTotals->count() > self::DISTRIBUTION_BRANDS) {
             $brands[] = ['key' => 'other', 'name' => 'Lainnya', 'qty' => (int) $brandTotals->skip(self::DISTRIBUTION_BRANDS)->sum()];
         }
 
-        $tailors = $rows->groupBy('tailor_id')->map(function ($group) use ($brandName, $keyOf) {
+        $tailors = $rows->groupBy('tailor_id')->map(function ($group) use ($brandKey, $keyOf) {
             $segments = [];
             foreach ($group as $row) {
-                $key = $keyOf($brandName($row));
+                $key = $keyOf($brandKey($row));
                 $segments[$key]['qty'] = ($segments[$key]['qty'] ?? 0) + (int) $row->qty;
                 $segments[$key]['amount'] = ($segments[$key]['amount'] ?? 0) + (int) $row->amount;
             }

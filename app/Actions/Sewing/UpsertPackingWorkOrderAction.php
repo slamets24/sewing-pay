@@ -71,6 +71,8 @@ class UpsertPackingWorkOrderAction
                     continue;
                 }
 
+                $this->receive->updateArticle($item, $line);
+
                 $warning = $this->updatePlannedQty($item, (int) $line['quantity']);
 
                 if ($warning !== null) {

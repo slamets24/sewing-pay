@@ -23,6 +23,8 @@ class PackingArticleApiController extends Controller
             'articles' => ['required', 'array', 'min:1', 'max:500'],
             'articles.*.packing_article_id' => ['required', 'integer', 'distinct'],
             'articles.*.name' => ['nullable', 'string', 'max:255'],
+            'articles.*.brand_name' => ['nullable', 'string', 'max:255'],
+            'articles.*.category_name' => ['nullable', 'string', 'max:255'],
             'articles.*.fabric_type' => ['nullable', 'string', 'in:polos,print'],
             'articles.*.processes' => ['nullable', 'array', 'max:10'],
             'articles.*.processes.*' => ['string', 'max:60'],
@@ -40,6 +42,12 @@ class PackingArticleApiController extends Controller
 
                 if (filled($incoming['name'] ?? null)) {
                     $article->name = trim((string) $incoming['name']);
+                }
+
+                foreach (['brand_name', 'category_name'] as $field) {
+                    if (array_key_exists($field, $incoming)) {
+                        $article->{$field} = filled($incoming[$field]) ? trim((string) $incoming[$field]) : null;
+                    }
                 }
 
                 if (array_key_exists('fabric_type', $incoming)) {

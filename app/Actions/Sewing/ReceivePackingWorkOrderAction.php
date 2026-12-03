@@ -121,6 +121,23 @@ class ReceivePackingWorkOrderAction
         ]);
     }
 
+    /** @param array<string, mixed> $line */
+    public function updateArticle(WorkOrderItem $item, array $line): void
+    {
+        $article = $item->article;
+        if ($article->packing_article_id !== (int) ($line['packing_article_id'] ?? 0)) {
+            return;
+        }
+
+        $article->name = trim((string) $line['article_name']);
+        foreach (['brand_name', 'category_name'] as $field) {
+            if (array_key_exists($field, $line)) {
+                $article->{$field} = filled($line[$field]) ? trim((string) $line[$field]) : null;
+            }
+        }
+        $article->save();
+    }
+
     /**
      * @param  array<string, mixed>  $line
      */
