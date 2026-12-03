@@ -65,6 +65,8 @@ export default function WorkOrderShow({ workOrder, receipts, cuttingReceipts = [
 
     // "Pilih" works on what is on screen, so search → pilih → kirim selects exactly the lines found.
     const activeItems = visibleItems.filter((i) => i.delivered_qty < i.planned_qty);
+    const activePieces = activeItems.reduce((total, item) => total + item.planned_qty - item.delivered_qty, 0);
+    const visiblePieces = stageOptions.find((option) => option.value === filter.stage)?.count ?? 0;
     const allActiveSelected = activeItems.length > 0 && activeItems.every((i) => selectedIds.includes(i.id));
 
     const toggleSelectAll = () => {
@@ -202,7 +204,7 @@ export default function WorkOrderShow({ workOrder, receipts, cuttingReceipts = [
                 <Section
                     title="Rincian artikel"
                     icon={PackagePlus}
-                    description={filter.isActive ? `${visibleItems.length} dari ${workOrder.items.length} artikel` : `${workOrder.items.length} artikel`}
+                    description={filter.isActive ? `${visiblePieces} dari ${workOrder.planned_qty} pcs` : `${workOrder.planned_qty} pcs`}
                     // Visible overflow so the search bar below can stick under the page header while scrolling.
                     className="overflow-visible"
                     actions={
@@ -234,7 +236,7 @@ export default function WorkOrderShow({ workOrder, receipts, cuttingReceipts = [
                                 <Button type="button" variant={allActiveSelected ? 'secondary' : 'outline'} onClick={toggleSelectAll} className="shrink-0 gap-1.5 font-semibold" aria-pressed={allActiveSelected}>
                                     <CheckSquare className="size-4" />
                                     <span className="hidden sm:inline">{allActiveSelected ? 'Batal pilih' : filter.isActive ? 'Pilih hasil' : 'Pilih aktif'}</span>
-                                    <span className="rounded-full bg-foreground/10 px-1.5 text-xs tabular">{activeItems.length}</span>
+                                    <span className="rounded-full bg-foreground/10 px-1.5 text-xs tabular">{activePieces} pcs</span>
                                 </Button>
                             )}
                         </div>
@@ -255,7 +257,7 @@ export default function WorkOrderShow({ workOrder, receipts, cuttingReceipts = [
                                             )}
                                         >
                                             {option.label}
-                                            <span className={cn('rounded-full px-1.5 text-xs tabular', active ? 'bg-white/20' : 'bg-muted')}>{option.count}</span>
+                                            <span className={cn('rounded-full px-1.5 text-xs tabular', active ? 'bg-white/20' : 'bg-muted')}>{option.count} pcs</span>
                                         </Button>
                                     );
                                 })}

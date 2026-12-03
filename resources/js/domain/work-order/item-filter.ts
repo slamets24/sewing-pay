@@ -2,13 +2,13 @@ import type { WorkOrderItemRecord } from '@/types/sewing';
 
 export type ItemStageFilter = 'all' | 'print' | 'cut' | 'vendor' | 'gudang' | 'jahit';
 
-const STAGES: { value: ItemStageFilter; label: string; test: (item: WorkOrderItemRecord) => boolean }[] = [
-    { value: 'all', label: 'Semua', test: () => true },
-    { value: 'print', label: 'Printing', test: (item) => !item.is_polosan && item.printing_qty > 0 },
-    { value: 'cut', label: 'Cutting', test: (item) => item.cutting_qty > 0 },
-    { value: 'vendor', label: 'Vendor', test: (item) => (item.vendor_waiting_qty ?? 0) > 0 || (item.vendor_qty ?? 0) > 0 },
-    { value: 'gudang', label: 'Gudang', test: (item) => item.available_qty > 0 },
-    { value: 'jahit', label: 'Penjahit', test: (item) => item.sewing_qty > 0 },
+const STAGES: { value: ItemStageFilter; label: string; quantity: (item: WorkOrderItemRecord) => number }[] = [
+    { value: 'all', label: 'Semua', quantity: (item) => item.planned_qty },
+    { value: 'print', label: 'Printing', quantity: (item) => item.is_polosan ? 0 : item.printing_qty },
+    { value: 'cut', label: 'Cutting', quantity: (item) => item.cutting_qty },
+    { value: 'vendor', label: 'Vendor', quantity: (item) => (item.vendor_waiting_qty ?? 0) + (item.vendor_qty ?? 0) },
+    { value: 'gudang', label: 'Gudang', quantity: (item) => item.available_qty },
+    { value: 'jahit', label: 'Penjahit', quantity: (item) => item.sewing_qty },
 ];
 
 const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -38,14 +38,14 @@ export class WorkOrderItemFilter {
     apply(items: WorkOrderItemRecord[]): WorkOrderItemRecord[] {
         const stage = STAGES.find((option) => option.value === this.stage) ?? STAGES[0];
 
-        return items.filter((item) => stage.test(item) && WorkOrderItemFilter.matchesText(item, this.query));
+        return items.filter((item) => (stage.value === 'all' || stage.quantity(item) > 0) && WorkOrderItemFilter.matchesText(item, this.query));
     }
 
-    /** Stage chips with how many lines the current text would leave in each; empty stages are hidden. */
+    /** Stage chips show pieces in each stage; empty stages are hidden. */
     stageOptions(items: WorkOrderItemRecord[]): { value: ItemStageFilter; label: string; count: number }[] {
         const byText = items.filter((item) => WorkOrderItemFilter.matchesText(item, this.query));
 
-        return STAGES.map((option) => ({ value: option.value, label: option.label, count: byText.filter(option.test).length })).filter(
+        return STAGES.map((option) => ({ value: option.value, label: option.label, count: byText.reduce((total, item) => total + option.quantity(item), 0) })).filter(
             (option) => option.value === 'all' || option.count > 0 || option.value === this.stage,
         );
     }
