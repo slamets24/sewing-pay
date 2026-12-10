@@ -4,6 +4,7 @@ import { TextSearch } from './text-search';
 
 export type TailorFormData = {
     code: string;
+    sewing_code: string;
     name: string;
     type: TailorType;
     whatsapp_number: string;
@@ -21,7 +22,7 @@ export class TailorDirectory {
     search(query: string): TailorRecord[] {
         const search = new TextSearch(query);
 
-        return this.tailors.filter((tailor) => search.matches(tailor.name, tailor.code));
+        return this.tailors.filter((tailor) => search.matches(tailor.name, tailor.code, tailor.sewing_code));
     }
 
     get activeCount(): number {
@@ -49,12 +50,13 @@ export class TailorDirectory {
 /** Shapes the add/edit tailor form from and to the server record. */
 export class TailorForm {
     static blank(nextCode: string, type: TailorType = 'internal'): TailorFormData {
-        return { code: nextCode, name: '', type, whatsapp_number: '', address: '', notes: '', is_active: true };
+        return { code: nextCode, sewing_code: '', name: '', type, whatsapp_number: '', address: '', notes: '', is_active: true };
     }
 
     static fromRecord(tailor: TailorRecord): TailorFormData {
         return {
             code: tailor.code ?? '',
+            sewing_code: tailor.sewing_code ?? '',
             name: tailor.name,
             type: tailor.type,
             whatsapp_number: tailor.whatsapp_number ?? '',
@@ -68,6 +70,7 @@ export class TailorForm {
         return {
             ...data,
             code: data.code.trim(),
+            sewing_code: data.sewing_code.trim().toUpperCase(),
             name: data.name.trim(),
             whatsapp_number: data.whatsapp_number.trim(),
         };

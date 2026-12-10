@@ -21,6 +21,7 @@ class Tailor extends Model
 
     protected $fillable = [
         'code',
+        'sewing_code',
         'name',
         'type',
         'user_id',

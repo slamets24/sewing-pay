@@ -40,7 +40,7 @@ export function PageIntro({ children, actions, hideTextOnPhone = false }: { chil
     if (!children && !actions) return null;
     return (
         <div className="mb-5 flex flex-wrap items-center gap-3">
-            {children && <p className={cn('min-w-64 flex-1 text-sm text-muted-foreground sm:text-base', hideTextOnPhone && 'hidden sm:block')}>{children}</p>}
+            {children && <p className={cn('min-w-0 flex-1 basis-64 text-sm text-muted-foreground sm:text-base', hideTextOnPhone && 'hidden sm:block')}>{children}</p>}
             {actions && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{actions}</div>}
         </div>
     );

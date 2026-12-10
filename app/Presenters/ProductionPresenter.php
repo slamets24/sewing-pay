@@ -23,6 +23,7 @@ class ProductionPresenter
         return [
             'id' => $tailor->id,
             'code' => $tailor->code,
+            'sewing_code' => $tailor->sewing_code,
             'name' => $tailor->name,
             'type' => $tailor->type->value,
             'type_label' => $tailor->type->label(),

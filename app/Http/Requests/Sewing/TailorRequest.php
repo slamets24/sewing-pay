@@ -20,6 +20,7 @@ class TailorRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'max:50', Rule::unique('tailors', 'code')->ignore($this->route('tailor'))],
+            'sewing_code' => ['nullable', 'string', 'max:30', Rule::unique('tailors', 'sewing_code')->ignore($this->route('tailor'))],
             'name' => ['required', 'string', 'max:120'],
             'type' => ['required', Rule::enum(TailorType::class)],
             'hr_employee_id' => ['nullable', 'integer'],
@@ -32,5 +33,17 @@ class TailorRequest extends FormRequest
             'is_active' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['sewing_code.unique' => 'Kode jahit ini sudah dipakai penjahit lain.'];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $code = strtoupper(trim((string) $this->input('sewing_code', '')));
+        $this->merge(['sewing_code' => $code === '' ? null : $code]);
     }
 }

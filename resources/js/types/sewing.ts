@@ -8,6 +8,8 @@ export type RevisionStatus = 'waiting_material' | 'material_ready' | 'in_progres
 export type TailorRecord = {
     id: number;
     code: string | null;
+    /** Kode jahit: kode pendek penjahit di lantai produksi. */
+    sewing_code?: string | null;
     name: string;
     type: TailorType;
     type_label: string;

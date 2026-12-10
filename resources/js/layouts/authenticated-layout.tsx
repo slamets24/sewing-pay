@@ -70,7 +70,7 @@ export default function AuthenticatedLayout({ header, children }: { header?: Rea
                                 <Menu />
                             </Button>
                         </SheetTrigger>
-                        <SheetContent side="right" className="w-72">
+                        <SheetContent side="right" className="w-[min(18rem,85vw)]">
                             <SheetHeader>
                                 <SheetTitle>{user.name}</SheetTitle>
                                 <p className="text-sm text-muted-foreground">

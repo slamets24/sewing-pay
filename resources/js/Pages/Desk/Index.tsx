@@ -15,6 +15,7 @@ import { ToneStyle } from '@/lib/tone';
 import { cn } from '@/lib/utils';
 import { floorActions, FloorActions } from '@/services/floor-actions';
 import type { BoardRow, DeliveryRecord, RevisionPartRecord, RevisionRecord, TailorRecord, WorkOrderItemRecord } from '@/types/sewing';
+import { TextSearch } from '@/domain/master/text-search';
 import { Link, router } from '@inertiajs/react';
 import {
     ArrowLeftRight,
@@ -119,7 +120,7 @@ export default function DeskIndex({
 
     // Filtered tailors for selection
     const filteredTailors = useMemo(() => {
-        const needle = tailorSearch.toLowerCase().trim();
+        const search = new TextSearch(tailorSearch);
         let list = tailors;
 
         if (tailorFilter === 'holding') {
@@ -130,8 +131,11 @@ export default function DeskIndex({
             list = list.filter((t) => (t.today_delivered_qty ?? 0) > 0);
         }
 
-        if (needle) {
-            list = list.filter((t) => `${t.name} ${t.code ?? ''}`.toLowerCase().includes(needle));
+        if (!search.isEmpty) {
+            // Kode jahit diketik persis (mis. "02", atau "2") → langsung penjahit itu saja,
+            // supaya tidak tercampur kode AZ yang kebetulan mengandung angka yang sama.
+            const exact = list.filter((t) => sameSewingCode(t.sewing_code, tailorSearch));
+            list = exact.length > 0 ? exact : list.filter((t) => search.matches(t.name, t.code, t.sewing_code));
         }
 
         return list;
@@ -349,7 +353,7 @@ export default function DeskIndex({
                                         autoFocus
                                         value={tailorSearch}
                                         onChange={(e) => setTailorSearch(e.target.value)}
-                                        placeholder="Ketik nama atau kode penjahit (contoh: Budi / P01)..."
+                                        placeholder="Ketik nama atau kode jahit (contoh: Budi / 02)..."
                                         className="h-11 pl-10.5 pr-9 text-base "
                                     />
                                     {tailorSearch && (
@@ -388,11 +392,18 @@ export default function DeskIndex({
                                                     <span className="truncate text-base font-bold text-foreground group-hover:text-primary transition-colors">
                                                         {tailor.name}
                                                     </span>
-                                                    {tailor.code && (
-                                                        <span className="rounded bg-muted px-1.5 py-0.2 text-[11px] font-semibold text-muted-foreground">
-                                                            {tailor.code}
-                                                        </span>
-                                                    )}
+                                                    <span className="flex shrink-0 items-center gap-1">
+                                                        {tailor.sewing_code && (
+                                                            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold text-primary" title="Kode jahit">
+                                                                {tailor.sewing_code}
+                                                            </span>
+                                                        )}
+                                                        {tailor.code && (
+                                                            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                                                                {tailor.code}
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                 </div>
 
                                                 <div className="mt-0.5 flex w-full flex-wrap items-center justify-between gap-1 text-xs">
@@ -448,6 +459,11 @@ export default function DeskIndex({
                                     <div>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <h2 className="text-2xl font-black tracking-tight text-foreground">{selectedTailor.name}</h2>
+                                            {selectedTailor.sewing_code && (
+                                                <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+                                                    Kode jahit {selectedTailor.sewing_code}
+                                                </span>
+                                            )}
                                             {selectedTailor.code && (
                                                 <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground">
                                                     {selectedTailor.code}
@@ -851,4 +867,11 @@ export default function DeskIndex({
             )}
         </AppLayout>
     );
+}
+
+/** "02", "2" dan " 02 " dianggap kode jahit yang sama; huruf besar-kecil diabaikan. */
+function sameSewingCode(code: string | null | undefined, query: string): boolean {
+    if (!code) return false;
+    const norm = (v: string) => v.trim().toUpperCase().replace(/^0+(?=\d)/, '');
+    return norm(code) === norm(query) && query.trim() !== '';
 }

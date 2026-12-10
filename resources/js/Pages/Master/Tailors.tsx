@@ -160,6 +160,9 @@ function TailorRow({ tailor, onEdit }: { tailor: TailorRecord; onEdit: () => voi
                     <p className={cn('text-lg leading-tight font-bold wrap-anywhere', !tailor.is_active && 'text-muted-foreground')}>{tailor.name}</p>
                     <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                         <span className="font-semibold tabular">{tailor.code ?? 'Tanpa kode'}</span>
+                        {tailor.sewing_code && (
+                            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary tabular">Kode jahit: {tailor.sewing_code}</span>
+                        )}
                         {tailor.hr_employee_number && (
                             <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-mono font-medium text-foreground">
                                 NIK: {tailor.hr_employee_number}
@@ -260,6 +263,19 @@ function TailorSheet({ state, nextCode, nextMakloonCode, onOpenChange }: TailorS
                     />
                 </FormField>
             </div>
+
+            <FormField label="Kode jahit" htmlFor="tailor-sewing-code" error={form.errors.sewing_code}>
+                <Input
+                    id="tailor-sewing-code"
+                    placeholder="Contoh: 02"
+                    value={form.data.sewing_code}
+                    onChange={(event) => form.setData('sewing_code', event.target.value)}
+                    aria-invalid={!!form.errors.sewing_code || undefined}
+                    autoComplete="off"
+                    className="font-semibold tabular uppercase"
+                />
+                <p className="text-sm text-muted-foreground">Boleh kosong. Bisa diketik di kotak cari Loket untuk langsung menemukan penjahit ini.</p>
+            </FormField>
 
             <FormField label="Jenis" error={form.errors.type}>
                 <ChoiceButtons label="Jenis" value={form.data.type} options={TailorDirectory.typeOptions} onChange={(type) => form.setData('type', type)} />

@@ -76,7 +76,7 @@ export default function AppLayout({ title, shortTitle, children }: AppLayoutProp
     }, [page.url]);
 
     return (
-        <div className="min-h-screen bg-background lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:gap-0">
+        <div className="min-h-screen overflow-x-clip bg-background lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:gap-0">
             <Head title={title} />
 
             <aside className="sticky top-0 hidden h-screen flex-col border-r border-border bg-card px-3.5 py-4 lg:flex">
@@ -210,13 +210,13 @@ function MobileMenu({ navigation, name, roleLabel, onLogout }: { navigation: Nav
                     <Menu className="size-6" strokeWidth={1.75} />
                 </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-80 border-l border-border bg-card p-0 text-foreground">
-                <SheetHeader className="px-5 pt-5 pb-2">
+            <SheetContent side="right" className="w-[min(20rem,85vw)] max-w-none gap-0 border-l border-border bg-card p-0 text-foreground sm:max-w-none">
+                <SheetHeader className="min-w-0 py-5 pr-14 pl-5">
                     <SheetTitle>
                         <AppLogo subtitle="Divisi jahit & gudang" variant="default" />
                     </SheetTitle>
                 </SheetHeader>
-                <nav className="no-scrollbar flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4" aria-label="Menu">
+                <nav className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-2" aria-label="Menu">
                     <NavGroups navigation={navigation} />
                 </nav>
                 <div className="px-4 pb-5">

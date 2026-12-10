@@ -254,8 +254,12 @@ function WorkHoursSection({ settings, updatedAt }: { settings: WorkHours; update
     const [defaultHours, setDefaultHours] = useState(settings.default_hours);
     const [busy, setBusy] = useState(false);
 
-    const update = (index: number, key: keyof WorkHourOption, value: string) =>
-        setOptions(options.map((option, i) => (i === index ? { ...option, [key]: numberOrZero(value) } : option)));
+    const update = (index: number, key: keyof WorkHourOption, value: string) => {
+        const next = numberOrZero(value);
+        // Jam bawaan ikut pindah kalau baris bawaannya yang diubah jamnya.
+        if (key === 'hours' && options[index].hours === defaultHours) setDefaultHours(next);
+        setOptions(options.map((option, i) => (i === index ? { ...option, [key]: next } : option)));
+    };
 
     const remove = (index: number) => {
         const removed = options[index];
@@ -362,7 +366,7 @@ function WorkHoursSection({ settings, updatedAt }: { settings: WorkHours; update
                     </table>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                    <Button type="button" variant="outline" size="sm" onClick={add} disabled={options.length >= 12}>
+                    <Button type="button" variant="outline" size="sm" onClick={add} disabled={options.length >= 12 || options.some((o) => o.hours >= 24)}>
                         <Plus className="size-4" />
                         Tambah jam kerja
                     </Button>
