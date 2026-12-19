@@ -9,15 +9,24 @@ use App\Support\Activity\ActivityRecorder;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
+    public const EXTERNAL_API_LIMITER = 'external-api';
+
+    private const EXTERNAL_API_PER_KEY_PER_MINUTE = 600;
+
+    private const EXTERNAL_API_PER_EMPLOYEE_PER_MINUTE = 30;
+
     /**
      * Register any application services.
      */
@@ -37,6 +46,25 @@ class AppServiceProvider extends ServiceProvider
 
         $this->defineAbilities();
         $this->recordActivity();
+        $this->defineRateLimiters();
+    }
+
+    /**
+     * Limit for /api/v1/external/*: one ceiling per internal key (all hr-azzahra traffic shares one server IP)
+     * plus a small ceiling per employee_number so a single employee cannot exhaust the shared budget.
+     */
+    private function defineRateLimiters(): void
+    {
+        RateLimiter::for(self::EXTERNAL_API_LIMITER, function (Request $request): array {
+            $limits = [Limit::perMinute(self::EXTERNAL_API_PER_KEY_PER_MINUTE)->by('key:'.sha1((string) $request->header('X-Internal-Key')))];
+            $employeeNumber = trim((string) $request->query('employee_number', ''));
+
+            if ($employeeNumber !== '') {
+                $limits[] = Limit::perMinute(self::EXTERNAL_API_PER_EMPLOYEE_PER_MINUTE)->by('employee:'.$employeeNumber);
+            }
+
+            return $limits;
+        });
     }
 
     /** Riwayat aktivitas: every create / update / delete of an App\Models record, plus sign-ins. */
