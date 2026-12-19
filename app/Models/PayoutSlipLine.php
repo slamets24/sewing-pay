@@ -39,6 +39,16 @@ class PayoutSlipLine extends Model
         return $this->belongsTo(PayoutSlip::class, 'payout_slip_id');
     }
 
+    public function sewingDelivery(): BelongsTo
+    {
+        return $this->belongsTo(SewingDelivery::class);
+    }
+
+    public function revision(): BelongsTo
+    {
+        return $this->belongsTo(Revision::class);
+    }
+
     public function tailorAttendance(): BelongsTo
     {
         return $this->belongsTo(TailorAttendance::class);
