@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ExternalPayrollApiController;
+use App\Http\Controllers\Api\ExternalTailorWorkApiController;
 use App\Http\Controllers\Api\HrPayoutDecisionApiController;
 use App\Http\Controllers\Api\PackingArticleApiController;
 use App\Http\Controllers\Api\PackingWorkOrderApiController;
@@ -22,6 +23,7 @@ Route::prefix('v1/external')
     ->group(function () {
         Route::get('/ping', PingApiController::class);
         Route::get('/payroll-slips', [ExternalPayrollApiController::class, 'index']);
+        Route::get('/tailor-work', [ExternalTailorWorkApiController::class, 'index']);
         // hr-azzahra → OPSEW: HR acc / kembalikan pencairan gaji penjahit.
         Route::post('/payouts/{payout}/hr-decision', [HrPayoutDecisionApiController::class, 'store'])->whereNumber('payout');
     });
