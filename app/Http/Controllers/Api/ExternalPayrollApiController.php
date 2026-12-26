@@ -39,10 +39,13 @@ class ExternalPayrollApiController extends Controller
         }
 
         $slips = PayoutSlip::query()
-            ->with(['tailor', 'payout', 'lines'])
-            ->where('tailor_id', $tailor->id)
-            ->where('status', PayoutStatus::Paid->value)
-            ->latest('id')
+            ->with(['tailor', 'payout', 'lines.sewingDelivery.workOrderItem.workOrder', 'lines.revision.workOrderItem.workOrder'])
+            ->join('payouts', 'payouts.id', '=', 'payout_slips.payout_id')
+            ->select('payout_slips.*')
+            ->where('payout_slips.tailor_id', $tailor->id)
+            ->where('payout_slips.status', PayoutStatus::Paid->value)
+            ->orderByDesc('payouts.cutoff_date')
+            ->orderByDesc('payout_slips.id')
             ->limit(24)
             ->get()
             ->map(function (PayoutSlip $slip) {
@@ -72,6 +75,10 @@ class ExternalPayrollApiController extends Controller
                         'qty' => $line->qty,
                         'rate' => $line->rate,
                         'subtotal' => $line->subtotal,
+                        'wo_number' => ($line->sewingDelivery?->workOrderItem ?? $line->revision?->workOrderItem)?->workOrder?->number,
+                        'color' => $line->color,
+                        'size' => $line->size,
+                        'occurred_at' => $line->occurred_at?->toIso8601String(),
                     ]),
                 ];
             });
